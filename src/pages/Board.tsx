@@ -8,9 +8,9 @@ import { BoardMember, BoardMemberType } from "../types";
 // Keep this clean configuration
 const sectionsToRender: { title: string; key: BoardMemberType; subtitle: string }[] = [
   { title: "Our Officers", key: "officer", subtitle: "The Heart of IEEE Al-Azhar SB: Talented Individuals, Shared Goals" },
-  { title: "Technical Board", key: "technical", subtitle: "Our main focus, the technical genius" },
-  { title: "Branding Board", key: "branding", subtitle: "Our creative force, the branding guru" },
-  { title: "Operation Board", key: "operation", subtitle: "Our operational force, the operation guru" },
+  { title: "Technical Board", key: "technical", subtitle: "Our main focus, the technical geniuses" },
+  { title: "Branding Board", key: "branding", subtitle: "Our creative force, the branding gurus" },
+  { title: "Operation Board", key: "operation", subtitle: "Our operational force, the operation gurus" },
 ];
 
 // Simple helper to transform "software-development" into "Software Development"
