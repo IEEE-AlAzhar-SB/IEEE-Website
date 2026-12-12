@@ -330,7 +330,9 @@ function EventFormSection({ formSlug }: { formSlug: string }) {
 
       <div className="bg-gray-50 border border-gray-100 rounded-2xl p-6 shadow-sm">
         <DynamicForm
+          key={form.slug}
           form={form}
+          enableDraft={true}
           onSubmit={(data) => submitForm(form.slug, data).then(() => {})}
         />
       </div>

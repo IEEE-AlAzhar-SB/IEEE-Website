@@ -5,18 +5,36 @@ import {
   useRef,
   useState,
 } from "react";
-import { useFeedbackMutation } from "../hooks";
-import { Section } from "../components";
+import { useFeedbackMutation, useFormDraft } from "../hooks";
+import { FormDraftBanner, Section } from "../components";
 import { FaUser, FaEnvelope, FaPhone, FaCommentDots } from "react-icons/fa";
 import { toFriendlyErrorMessage } from "../lib/apiError";
+import { hasNonEmptyValues } from "../lib/formDraftStorage";
 
 const MAX_NAME = 120;
 const MAX_EMAIL = 254;
 const MAX_PHONE = 30;
 const MAX_MESSAGE = 5000;
 
+interface ContactFormData extends Record<string, unknown> {
+  name: string;
+  email: string;
+  phone: string;
+  message: string;
+}
+
+function sanitizeContactDraft(raw: Record<string, unknown>): ContactFormData {
+  return {
+    name: typeof raw.name === "string" ? raw.name.slice(0, MAX_NAME) : "",
+    email: typeof raw.email === "string" ? raw.email.slice(0, MAX_EMAIL) : "",
+    phone: typeof raw.phone === "string" ? raw.phone.slice(0, MAX_PHONE) : "",
+    message:
+      typeof raw.message === "string" ? raw.message.slice(0, MAX_MESSAGE) : "",
+  };
+}
+
 const ContactUs = () => {
-  const [formData, setFormData] = useState({
+  const [formData, setFormData] = useState<ContactFormData>({
     name: "",
     email: "",
     phone: "",
@@ -28,6 +46,27 @@ const ContactUs = () => {
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const { mutate, isPending, error } = useFeedbackMutation();
+
+  const isDirty = hasNonEmptyValues(formData);
+  const {
+    hasSavedDraft,
+    savedAt,
+    lastSavedAt,
+    restoreDraft,
+    discardDraft,
+    clearDraft,
+  } = useFormDraft<ContactFormData>({
+    draftKey: "contact-us",
+    enabled: true,
+    values: formData,
+    isDirty,
+    isSubmitted: false,
+    sanitize: sanitizeContactDraft,
+    onRestore: (restored) => {
+      setFormData(restored);
+      setValidationError(null);
+    },
+  });
 
   useEffect(() => {
     return () => {
@@ -81,6 +120,7 @@ const ContactUs = () => {
       {
         onSuccess: () => {
           // TODO: we we implement feedback dashboard we will need ti invalidate the cache here after successful submission
+          clearDraft();
           setSuccessMessage("Your message has been sent successfully!");
           setFormData({ name: "", email: "", phone: "", message: "" });
 
@@ -99,6 +139,14 @@ const ContactUs = () => {
         additionalText={`Contact us for assistance, feedback, or collaboration opportunities.`}
       />
       <div className="container mx-auto px-4 py-8">
+        {hasSavedDraft && savedAt !== null && (
+          <FormDraftBanner
+            savedAt={savedAt}
+            onRestore={restoreDraft}
+            onDiscard={discardDraft}
+          />
+        )}
+
         {/* Bind onSubmit handler */}
         <form
           onSubmit={handleSubmit}
@@ -193,7 +241,7 @@ const ContactUs = () => {
             )}
           </div>
 
-          <div className="md:col-span-2 flex justify-center">
+          <div className="md:col-span-2 flex flex-col items-center gap-2">
             <button
               type="submit"
               disabled={isPending}
@@ -203,6 +251,11 @@ const ContactUs = () => {
             >
               {isPending ? "Sending..." : "Send message"}
             </button>
+            {lastSavedAt !== null && isDirty && (
+              <span className="text-xs text-gray-500">
+                Draft saved locally
+              </span>
+            )}
           </div>
         </form>
       </div>
