@@ -1,10 +1,19 @@
-import { useState, type ChangeEvent, type FormEvent } from "react";
+import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
 import type { PublicFormDTO, FormField, CommitteeRegistration } from "../types";
 import CommitteeSelectorField from "./CommitteeSelectorField";
+import { FormDraftBanner } from "../../../components";
+import { useFormDraft } from "../../../hooks";
+import {
+  clearFormDraft,
+  hasNonEmptyValues,
+  sanitizeDynamicFormDraft,
+  stripSensitiveDynamicFormValues,
+} from "../../../lib/formDraftStorage";
 
 interface DynamicFormProps {
   form: PublicFormDTO;
   onSubmit: (data: Record<string, unknown>) => Promise<void>;
+  enableDraft?: boolean;
 }
 
 const ALLOWED_INPUT_TYPES = new Set([
@@ -46,7 +55,11 @@ const buildInitialValues = (fields: FormField[]): Record<string, unknown> => {
   return values;
 };
 
-const DynamicForm = ({ form, onSubmit }: DynamicFormProps) => {
+const DynamicForm = ({
+  form,
+  onSubmit,
+  enableDraft = false,
+}: DynamicFormProps) => {
   const [values, setValues] = useState<Record<string, unknown>>(() =>
     buildInitialValues(form.fields),
   );
@@ -55,6 +68,35 @@ const DynamicForm = ({ form, onSubmit }: DynamicFormProps) => {
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [success, setSuccess] = useState(false);
   const [locked, setLocked] = useState(false);
+
+  const isDirty = hasNonEmptyValues(values);
+  const {
+    hasSavedDraft,
+    savedAt,
+    lastSavedAt,
+    restoreDraft,
+    discardDraft,
+    clearDraft,
+  } = useFormDraft({
+    draftKey: `event:${form.slug}`,
+    enabled: Boolean(enableDraft && form.submittable && !locked),
+    values,
+    isDirty,
+    isSubmitted: success,
+    sanitize: (raw) => sanitizeDynamicFormDraft(form.fields, raw),
+    prepareForSave: (vals) => stripSensitiveDynamicFormValues(form.fields, vals),
+    onRestore: (restored) => {
+      setValues(restored);
+      setFieldErrors({});
+      setError(null);
+    },
+  });
+
+  useEffect(() => {
+    if (enableDraft && !form.submittable) {
+      clearFormDraft(`event:${form.slug}`);
+    }
+  }, [enableDraft, form.submittable, form.slug]);
 
   const sortedFields = [...form.fields].sort((a, b) => a.order - b.order);
 
@@ -211,6 +253,7 @@ const DynamicForm = ({ form, onSubmit }: DynamicFormProps) => {
 
     try {
       await onSubmit(values);
+      clearDraft();
       setFieldErrors({});
       setSuccess(true);
     } catch (err: unknown) {
@@ -323,6 +366,14 @@ const DynamicForm = ({ form, onSubmit }: DynamicFormProps) => {
 
   return (
     <form onSubmit={handleSubmit} className="space-y-6">
+      {hasSavedDraft && savedAt !== null && (
+        <FormDraftBanner
+          savedAt={savedAt}
+          onRestore={restoreDraft}
+          onDiscard={discardDraft}
+        />
+      )}
+
       {sortedFields.map((field) => {
         const baseClass =
           "w-full border border-gray-300 rounded-lg p-3 text-gray-800 focus:outline-none focus:ring-2 focus:ring-[#05568D]/40 focus:border-[#05568D] transition duration-200";
@@ -465,7 +516,12 @@ const DynamicForm = ({ form, onSubmit }: DynamicFormProps) => {
         </div>
       )}
 
-      <div className="flex justify-end pt-2">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2">
+        <div className="text-xs text-gray-500 min-h-[1rem]">
+          {enableDraft && lastSavedAt !== null && isDirty && (
+            <span>Draft saved locally</span>
+          )}
+        </div>
         <button
           type="submit"
           disabled={submitting || locked}
