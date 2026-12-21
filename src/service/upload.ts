@@ -22,7 +22,6 @@ export type UploadSignature = {
   timestamp: number;
   signature: string;
   publicId: string;
-  folder: string;
   tags: string;
   overwrite: "false";
   resourceType: "image";
