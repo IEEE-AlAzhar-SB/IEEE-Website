@@ -8,15 +8,42 @@ interface BoardQueryParams {
   track?: string;
 }
 
+export interface BoardAvatarRef {
+  publicId: string;
+  secureUrl?: string;
+}
+
+export interface CreateBoardMemberInput {
+  name: string;
+  email?: string;
+  bio: string;
+  position: string;
+  memberType: string;
+  track?: string;
+  gender: "male" | "female";
+  linkedin_url?: string;
+  boardYear: number;
+  avatar?: BoardAvatarRef;
+}
+
+export type UpdateBoardMemberInput = Partial<
+  Omit<CreateBoardMemberInput, "avatar">
+> & {
+  avatar?: BoardAvatarRef;
+};
+
 interface CreateMemberDTO {
-  formData: FormData;
+  body: CreateBoardMemberInput;
 }
 
 interface DeleteMemberDTO {
   id: string;
 }
 
-interface UpdateMemberDTO extends CreateMemberDTO, DeleteMemberDTO {}
+interface UpdateMemberDTO {
+  id: string;
+  body: UpdateBoardMemberInput;
+}
 
 export type MemberType = "officers" | "operation" | "technical" | "branding";
 
@@ -56,22 +83,24 @@ export const fetchBoardYears = async () => {
   return (json.data?.years ?? json.years) as string[];
 };
 
-export const createBoardMember = async ({ formData }: CreateMemberDTO) => {
+export const createBoardMember = async ({ body }: CreateMemberDTO) => {
   const res = await fetch(`/api/v1/board`, {
     method: "POST",
     credentials: "include",
-    body: formData,
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
   });
   await throwIfNotOk(res);
   const json = await res.json();
   return json;
 };
 
-export const updateBoardMember = async ({ id, formData }: UpdateMemberDTO) => {
+export const updateBoardMember = async ({ id, body }: UpdateMemberDTO) => {
   const res = await fetch(`/api/v1/board/${encodeURIComponent(id)}`, {
     method: "PATCH",
     credentials: "include",
-    body: formData,
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
   });
   await throwIfNotOk(res);
   const json = await res.json();

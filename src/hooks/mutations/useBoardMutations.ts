@@ -3,8 +3,54 @@ import {
   createBoardMember,
   updateBoardMember,
   deleteBoardMember,
+  type UpdateBoardMemberInput,
 } from "../../service/board";
 import { queryKeys } from "../../lib/queryKeys";
+
+type BoardMemberLike = {
+  id?: string;
+  _id?: string;
+  name?: string;
+  bio?: string;
+  position?: string;
+  memberType?: string;
+  track?: string;
+  gender?: string;
+  linkedin_url?: string;
+  boardYear?: number;
+  [key: string]: unknown;
+};
+
+type BoardCache = BoardMemberLike[] | Record<string, BoardMemberLike[]>;
+
+function isBoardMemberLike(value: unknown): value is BoardMemberLike {
+  return typeof value === "object" && value !== null;
+}
+
+function matchesMember(item: unknown, id: string): boolean {
+  if (!isBoardMemberLike(item)) return false;
+  return item.id === id || item._id === id;
+}
+
+function getOptimisticValues(
+  body: UpdateBoardMemberInput,
+): Partial<BoardMemberLike> {
+  const optimisticValues: Partial<BoardMemberLike> = {};
+
+  if (body.name !== undefined) optimisticValues.name = body.name;
+  if (body.bio !== undefined) optimisticValues.bio = body.bio;
+  if (body.position !== undefined) optimisticValues.position = body.position;
+  if (body.memberType !== undefined) optimisticValues.memberType = body.memberType;
+  if (body.track !== undefined) optimisticValues.track = body.track;
+  if (body.gender !== undefined) optimisticValues.gender = body.gender;
+  if (body.linkedin_url !== undefined)
+    optimisticValues.linkedin_url = body.linkedin_url;
+  if (body.boardYear !== undefined) {
+    optimisticValues.boardYear = Number(body.boardYear);
+  }
+
+  return optimisticValues;
+}
 
 export const useCreateBoardMember = () => {
   const queryClient = useQueryClient();
@@ -52,88 +98,63 @@ export const useUpdateBoardMember = () => {
         exact: false,
       });
 
-      // Optimistic patch: merge formData entries onto the existing cached item(s)
+      // Optimistic patch: merge body fields onto the existing cached item(s)
       try {
-        const { id, formData } = variables as any;
-        const optimisticValues = {
-          name: formData.get("name") as string,
-          bio: formData.get("bio") as string,
-          position: formData.get("position") as string,
-          memberType: formData.get("memberType") as string,
-          track: formData.get("track") as string,
-          gender: formData.get("gender") as string,
-          linkedin_url: formData.get("linkedin_url") as string,
-          // CRITICAL: Parse the number!
-          boardYear: Number(formData.get("boardYear")),
-        };
+        const { id, body } = variables;
+        const optimisticValues = getOptimisticValues(body);
 
-        // Remove undefined/null values so they don't overwrite good data with nulls
-        Object.keys(optimisticValues).forEach((key) => {
-          if (
-            optimisticValues[key as keyof typeof optimisticValues] === undefined
-          ) {
-            delete optimisticValues[key as keyof typeof optimisticValues];
-          }
-        });
-
-        const queries = queryClient.getQueriesData({
+        const queries = queryClient.getQueriesData<BoardCache>({
           queryKey: queryKeys.board.all,
           exact: false,
         });
+
         queries.forEach(([qKey, cached]) => {
           if (!cached) return;
-          if (Array.isArray(cached)) {
-            queryClient.setQueryData(qKey as unknown[], (old: any[]) => {
-              if (!old) return old;
-              const next = old.map((item) =>
-                item.id === id || item._id === id
-                  ? { ...item, ...optimisticValues }
-                  : item,
-              );
-              return next;
-            });
-            // Inside your onMutate object patch logic:
-          } else if (typeof cached === "object") {
-            queryClient.setQueryData(qKey as unknown[], (old: any) => {
-              if (!old) return old;
-              const copy: Record<string, any[]> = { ...old };
 
-              let foundMember: any = null;
+          if (Array.isArray(cached)) {
+            queryClient.setQueryData<BoardCache>(qKey, (old) => {
+              if (!Array.isArray(old)) return old;
+              return old.map((item) =>
+                matchesMember(item, id) ? { ...item, ...optimisticValues } : item,
+              );
+            });
+            return;
+          }
+
+          if (typeof cached === "object") {
+            queryClient.setQueryData<BoardCache>(qKey, (old) => {
+              if (!old || Array.isArray(old) || typeof old !== "object") return old;
+              const copy: Record<string, BoardMemberLike[]> = { ...old };
+
+              let foundMember: BoardMemberLike | null = null;
               let originalCategory = "";
 
-              // 1. Find and extract the member
-              Object.keys(copy).forEach((k) => {
-                if (Array.isArray(copy[k])) {
-                  const index = copy[k].findIndex(
-                    (item) => item.id === id || item._id === id,
-                  );
-                  if (index !== -1) {
-                    foundMember = { ...copy[k][index] };
-                    originalCategory = k;
-                    // Remove from old category
-                    copy[k] = copy[k].filter(
-                      (item) => item.id !== id && item._id !== id,
-                    );
-                  }
+              for (const k of Object.keys(copy)) {
+                const bucket = copy[k];
+                if (!Array.isArray(bucket)) continue;
+                const index = bucket.findIndex((item) => matchesMember(item, id));
+                if (index !== -1) {
+                  foundMember = { ...bucket[index] };
+                  originalCategory = k;
+                  copy[k] = bucket.filter((item) => !matchesMember(item, id));
+                  break;
                 }
-              });
+              }
 
               if (foundMember) {
-                // 2. Apply optimistic updates
-                const updatedMember = { ...foundMember, ...optimisticValues };
-
-                // 3. Determine the new category (fallback to original if not changing)
+                const updatedMember: BoardMemberLike = {
+                  ...foundMember,
+                  ...optimisticValues,
+                };
                 const targetCategory =
-                  optimisticValues.memberType || originalCategory;
+                  typeof optimisticValues.memberType === "string" &&
+                  optimisticValues.memberType.length > 0
+                    ? optimisticValues.memberType
+                    : originalCategory;
 
-                // 4. Insert into the correct array
-                if (copy[targetCategory]) {
-                  copy[targetCategory] = [
-                    ...copy[targetCategory],
-                    updatedMember,
-                  ];
-                } else {
-                  // Fallback if the array doesn't exist for some reason
+                if (Array.isArray(copy[targetCategory])) {
+                  copy[targetCategory] = [...copy[targetCategory], updatedMember];
+                } else if (originalCategory && Array.isArray(copy[originalCategory])) {
                   copy[originalCategory] = [
                     ...copy[originalCategory],
                     updatedMember,
@@ -158,7 +179,7 @@ export const useUpdateBoardMember = () => {
     },
 
     onError: (err, _variables, context) => {
-      // Never log mutation variables: they contain member PII / FormData.
+      // Never log mutation variables: they contain member PII.
       if (import.meta.env.DEV) {
         console.error("[useUpdateBoardMember][onError] Mutation failed.", err);
       }
@@ -168,54 +189,67 @@ export const useUpdateBoardMember = () => {
     },
     onSuccess: async (data, variables) => {
       try {
-        const updatedMember =
-          data?.data ?? data?.member ?? data?.boardMember ?? data;
+        const payload = data as Record<string, unknown> | undefined;
+        const updatedMemberCandidate =
+          (payload?.data as unknown) ??
+          (payload?.member as unknown) ??
+          (payload?.boardMember as unknown) ??
+          data;
+        const updatedMember = isBoardMemberLike(updatedMemberCandidate)
+          ? updatedMemberCandidate
+          : null;
         const memberId =
           variables?.id || updatedMember?.id || updatedMember?._id;
 
         if (memberId) {
-          const queries = queryClient.getQueriesData({
+          const queries = queryClient.getQueriesData<BoardCache>({
             queryKey: queryKeys.board.all,
             exact: false,
           });
           const patchedKeys: unknown[] = [];
 
           queries.forEach(([qKey, cached]) => {
-            let newCached: any = cached;
             let replacedCount = 0;
             if (Array.isArray(cached)) {
-              newCached = (cached as any[]).map((item) => {
-                if (item.id === memberId || item._id === memberId) {
+              const next = cached.map((item) => {
+                if (matchesMember(item, memberId) && updatedMember) {
                   replacedCount++;
                   return { ...item, ...updatedMember };
                 }
                 return item;
               });
-            } else if (cached && typeof cached === "object") {
-              newCached = { ...(cached as Record<string, any>) };
-              Object.keys(newCached).forEach((k) => {
-                if (Array.isArray(newCached[k])) {
-                  newCached[k] = (newCached[k] as any[]).map((item) => {
-                    if (item.id === memberId || item._id === memberId) {
-                      replacedCount++;
-                      return { ...item, ...updatedMember };
-                    }
-                    return item;
-                  });
-                }
+              if (replacedCount > 0) {
+                queryClient.setQueryData(qKey, next);
+                patchedKeys.push(qKey);
+              }
+              return;
+            }
+
+            if (cached && typeof cached === "object") {
+              const next: Record<string, BoardMemberLike[]> = { ...cached };
+              Object.keys(next).forEach((k) => {
+                const bucket = next[k];
+                if (!Array.isArray(bucket)) return;
+                next[k] = bucket.map((item) => {
+                  if (matchesMember(item, memberId) && updatedMember) {
+                    replacedCount++;
+                    return { ...item, ...updatedMember };
+                  }
+                  return item;
+                });
               });
+              if (replacedCount > 0) {
+                queryClient.setQueryData(qKey, next);
+                patchedKeys.push(qKey);
+              }
             }
-            if (replacedCount > 0) {
-              patchedKeys.push(qKey);
-            }
-            queryClient.setQueryData(qKey as unknown[], newCached);
           });
 
           // Immediately refetch the specific queries we patched to ensure fresh authoritative data
           for (const k of patchedKeys) {
             try {
               await queryClient.refetchQueries({
-                queryKey: k as any[],
+                queryKey: k as readonly unknown[],
                 exact: true,
               });
             } catch (refErr) {
@@ -270,7 +304,7 @@ export const useDeleteBoardMember = () => {
 
       // Optimistically remove the member from the cache
       try {
-        const queries = queryClient.getQueriesData({
+        const queries = queryClient.getQueriesData<BoardCache>({
           queryKey: queryKeys.board.all,
           exact: false,
         });
@@ -279,19 +313,21 @@ export const useDeleteBoardMember = () => {
           if (!cached) return;
 
           if (Array.isArray(cached)) {
-            queryClient.setQueryData(qKey as unknown[], (old: any[]) => {
-              if (!old) return old;
-              return old.filter((item) => item.id !== id && item._id !== id);
+            queryClient.setQueryData<BoardCache>(qKey, (old) => {
+              if (!Array.isArray(old)) return old;
+              return old.filter((item) => !matchesMember(item, id));
             });
-          } else if (typeof cached === "object") {
-            queryClient.setQueryData(qKey as unknown[], (old: any) => {
-              if (!old) return old;
-              const copy: Record<string, any[]> = { ...old };
+            return;
+          }
+
+          if (typeof cached === "object") {
+            queryClient.setQueryData<BoardCache>(qKey, (old) => {
+              if (!old || Array.isArray(old) || typeof old !== "object") return old;
+              const copy: Record<string, BoardMemberLike[]> = { ...old };
               Object.keys(copy).forEach((k) => {
-                if (Array.isArray(copy[k])) {
-                  copy[k] = copy[k].filter(
-                    (item) => item.id !== id && item._id !== id,
-                  );
+                const bucket = copy[k];
+                if (Array.isArray(bucket)) {
+                  copy[k] = bucket.filter((item) => !matchesMember(item, id));
                 }
               });
               return copy;
@@ -323,3 +359,5 @@ export const useDeleteBoardMember = () => {
     },
   });
 };
+
+
