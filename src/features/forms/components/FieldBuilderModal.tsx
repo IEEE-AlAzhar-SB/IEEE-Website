@@ -26,6 +26,7 @@ const FIELD_TYPES: { value: FieldType; label: string }[] = [
   { value: "checkbox", label: "Checkbox" },
   { value: "date", label: "Date" },
   { value: "committeeSelector", label: "Committee Selector" },
+  { value: "image", label: "Image" },
 ];
 
 export default function FieldBuilderModal({
@@ -263,18 +264,20 @@ export default function FieldBuilderModal({
 
           {type !== "committeeSelector" && (
             <>
-              <div>
-                <label className="text-xs font-semibold text-slate-300 uppercase block mb-1">
-                  Placeholder
-                </label>
-                <input
-                  type="text"
-                  value={placeholder}
-                  onChange={(e) => setPlaceholder(e.target.value)}
-                  placeholder="Optional placeholder text"
-                  className="w-full px-4 py-2.5 bg-[#0F172A] border border-slate-600 rounded-xl text-white text-sm focus:outline-none focus:border-blue-500"
-                />
-              </div>
+              {type !== "image" && (
+                <div>
+                  <label className="text-xs font-semibold text-slate-300 uppercase block mb-1">
+                    Placeholder
+                  </label>
+                  <input
+                    type="text"
+                    value={placeholder}
+                    onChange={(e) => setPlaceholder(e.target.value)}
+                    placeholder="Optional placeholder text"
+                    className="w-full px-4 py-2.5 bg-[#0F172A] border border-slate-600 rounded-xl text-white text-sm focus:outline-none focus:border-blue-500"
+                  />
+                </div>
+              )}
 
               <div>
                 <label className="text-xs font-semibold text-slate-300 uppercase block mb-1">

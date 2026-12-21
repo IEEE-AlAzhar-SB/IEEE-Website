@@ -198,12 +198,26 @@ function FormDetailDashboard() {
           if (val === undefined || val === null) return "";
           if (Array.isArray(val)) {
             return val
-              .map((item) =>
-                typeof item === "object" && item !== null
-                  ? [item.section, item.committee, item.role].filter(Boolean).join(" > ")
-                  : String(item),
-              )
+              .map((item) => {
+                if (typeof item === "object" && item !== null) {
+                  const obj = item as Record<string, unknown>;
+                  return [obj.section, obj.committee, obj.role]
+                    .filter((part): part is string => typeof part === "string" && part.length > 0)
+                    .join(" > ");
+                }
+                return String(item);
+              })
               .join(", ");
+          }
+          if (typeof val === "object") {
+            const obj = val as Record<string, unknown>;
+            if (typeof obj.secureUrl === "string" && obj.secureUrl) {
+              return obj.secureUrl;
+            }
+            if (typeof obj.publicId === "string" && obj.publicId) {
+              return obj.publicId;
+            }
+            return JSON.stringify(val);
           }
           return String(val);
         }),

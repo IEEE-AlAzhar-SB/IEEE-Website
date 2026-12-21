@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { SubmissionsResponse } from "../types";
 
 interface SubmissionsTableProps {
@@ -144,9 +145,54 @@ export default function SubmissionsTable({
                   {new Date(sub.submittedAt).toLocaleString()}
                 </td>
                 <td className="py-4 px-6 text-sm text-slate-300">
-                  {Object.entries(sub.data)
-                    .map(([k, v]) => `${k}: ${v}`)
-                    .join(", ")}
+                  {Object.entries(sub.data).map(([k, v], valueIdx, arr) => {
+                    let content: ReactNode;
+                    if (Array.isArray(v)) {
+                      content = v
+                        .map((item) => {
+                          if (typeof item === "object" && item !== null) {
+                            const obj = item as Record<string, unknown>;
+                            const label = [obj.section, obj.committee, obj.role]
+                              .filter((part): part is string => typeof part === "string" && part.length > 0)
+                              .join(" > ");
+                            return label || JSON.stringify(item);
+                          }
+                          return String(item);
+                        })
+                        .join(", ");
+                    } else if (typeof v === "object" && v !== null) {
+                      const obj = v as Record<string, unknown>;
+                      const url =
+                        typeof obj.secureUrl === "string" && obj.secureUrl
+                          ? obj.secureUrl
+                          : typeof obj.publicId === "string" && obj.publicId
+                            ? obj.publicId
+                            : null;
+                      if (url && typeof obj.secureUrl === "string" && obj.secureUrl) {
+                        content = (
+                          <a
+                            href={obj.secureUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="text-blue-400 hover:text-blue-300 underline underline-offset-2"
+                          >
+                            {obj.secureUrl}
+                          </a>
+                        );
+                      } else {
+                        content = url ?? JSON.stringify(v);
+                      }
+                    } else {
+                      content = String(v ?? "");
+                    }
+
+                    return (
+                      <span key={k}>
+                        <span className="text-slate-400">{k}:</span> {content}
+                        {valueIdx < arr.length - 1 ? ", " : ""}
+                      </span>
+                    );
+                  })}
                 </td>
               </tr>
             ))}

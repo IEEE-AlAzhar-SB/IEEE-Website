@@ -1,4 +1,4 @@
-import type { CommitteeRegistration, FormField } from "../features/forms/types";
+import type { CommitteeRegistration, FormField, ImageAnswer } from "../features/forms/types";
 
 export const DRAFT_KEY_PREFIX = "ieee:form-draft:";
 export const DRAFT_VERSION = 1;
@@ -103,12 +103,28 @@ export function formatDraftRelativeTime(savedAt: number): string {
   return `${days} days ago`;
 }
 
-/** Return true if any form field holds a non-empty string, finite number, or non-empty array. */
+function isImageAnswer(value: unknown): value is ImageAnswer {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return false;
+  }
+  const obj = value as Record<string, unknown>;
+  return (
+    typeof obj.publicId === "string" &&
+    obj.publicId.length > 0 &&
+    typeof obj.secureUrl === "string" &&
+    obj.secureUrl.length > 0 &&
+    typeof obj.uploadedAt === "string" &&
+    obj.uploadedAt.length > 0
+  );
+}
+
+/** Return true if any form field holds a non-empty string, finite number, non-empty array, or confirmed image answer. */
 export function hasNonEmptyValues(values: Record<string, unknown>): boolean {
   for (const value of Object.values(values)) {
     if (typeof value === "string" && value.trim() !== "") return true;
     if (typeof value === "number" && Number.isFinite(value)) return true;
     if (Array.isArray(value) && value.length > 0) return true;
+    if (isImageAnswer(value)) return true;
   }
   return false;
 }
@@ -138,7 +154,7 @@ export function sanitizeDynamicFormDraft(
   for (const field of fields) {
     const isArrayField =
       field.type === "checkbox" || field.type === "committeeSelector";
-    const defaultValue = isArrayField ? [] : "";
+    const defaultValue = isArrayField ? [] : field.type === "image" ? null : "";
 
     if ((field.type as string) === "password") {
       sanitized[field.key] = "";
@@ -186,6 +202,38 @@ export function sanitizeDynamicFormDraft(
         sanitized[field.key] = raw;
       } else {
         sanitized[field.key] = "";
+      }
+    } else if (field.type === "image") {
+      if (isImageAnswer(raw)) {
+        const obj = raw as unknown as Record<string, unknown>;
+        const cleaned: ImageAnswer = {
+          publicId: raw.publicId,
+          secureUrl: raw.secureUrl,
+          uploadedAt: raw.uploadedAt,
+        };
+        if (typeof obj.assetId === "string" && obj.assetId) {
+          cleaned.assetId = obj.assetId;
+        }
+        if (
+          obj.format === "jpg" ||
+          obj.format === "jpeg" ||
+          obj.format === "png" ||
+          obj.format === "webp"
+        ) {
+          cleaned.format = obj.format;
+        }
+        if (typeof obj.bytes === "number" && Number.isFinite(obj.bytes)) {
+          cleaned.bytes = obj.bytes;
+        }
+        if (typeof obj.width === "number" && Number.isFinite(obj.width)) {
+          cleaned.width = obj.width;
+        }
+        if (typeof obj.height === "number" && Number.isFinite(obj.height)) {
+          cleaned.height = obj.height;
+        }
+        sanitized[field.key] = cleaned;
+      } else {
+        sanitized[field.key] = null;
       }
     } else {
       sanitized[field.key] = typeof raw === "string" ? raw : "";
