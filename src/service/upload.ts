@@ -109,7 +109,6 @@ function uploadToCloudinary(
     formData.append("timestamp", String(signature.timestamp));
     formData.append("signature", signature.signature);
     formData.append("public_id", signature.publicId);
-    formData.append("folder", signature.folder);
     formData.append("tags", signature.tags);
     formData.append("overwrite", signature.overwrite);
 
