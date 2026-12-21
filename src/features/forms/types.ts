@@ -21,6 +21,17 @@ export interface CommitteeRegistration {
   role: string;
 }
 
+export interface ImageAnswer {
+  publicId: string;
+  secureUrl: string;
+  uploadedAt: string;
+  assetId?: string;
+  format?: "jpg" | "jpeg" | "png" | "webp";
+  bytes?: number;
+  width?: number;
+  height?: number;
+}
+
 export interface FormField {
   key: string;
   type:
@@ -33,7 +44,8 @@ export interface FormField {
     | "radio"
     | "checkbox"
     | "date"
-    | "committeeSelector";
+    | "committeeSelector"
+    | "image";
   label: string;
   required: boolean;
   placeholder?: string;

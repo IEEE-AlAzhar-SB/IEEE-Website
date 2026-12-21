@@ -1,5 +1,5 @@
-import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
-import type { PublicFormDTO, FormField, CommitteeRegistration } from "../types";
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import type { PublicFormDTO, FormField, CommitteeRegistration, ImageAnswer } from "../types";
 import CommitteeSelectorField from "./CommitteeSelectorField";
 import { FormDraftBanner } from "../../../components";
 import { useFormDraft } from "../../../hooks";
@@ -9,6 +9,7 @@ import {
   sanitizeDynamicFormDraft,
   stripSensitiveDynamicFormValues,
 } from "../../../lib/formDraftStorage";
+import { uploadImageSigned } from "../../../service/upload";
 
 interface DynamicFormProps {
   form: PublicFormDTO;
@@ -31,7 +32,7 @@ const MAX_PATTERN_LENGTH = 200;
  * Compile a backend-provided regex pattern defensively:
  * - caps length (ReDoS / payload bloat)
  * - rejects nested quantifiers, the classic catastrophic-backtracking shape
- * - never throws (invalid patterns fail closed → field rejected)
+ * - never throws (invalid patterns fail closed  field rejected)
  */
 function compilePattern(pattern: string): RegExp | null {
   if (pattern.length > MAX_PATTERN_LENGTH) return null;
@@ -43,11 +44,71 @@ function compilePattern(pattern: string): RegExp | null {
   }
 }
 
+function isImageAnswer(value: unknown): value is ImageAnswer {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return false;
+  }
+  const obj = value as Record<string, unknown>;
+  return (
+    typeof obj.publicId === "string" &&
+    obj.publicId.length > 0 &&
+    typeof obj.secureUrl === "string" &&
+    obj.secureUrl.length > 0
+  );
+}
+
+function toImageAnswer(value: {
+  publicId: string;
+  secureUrl: string;
+  uploadedAt: string;
+  assetId?: string;
+  format?: string;
+  bytes?: number;
+  width?: number;
+  height?: number;
+}): ImageAnswer {
+  const answer: ImageAnswer = {
+    publicId: value.publicId,
+    secureUrl: value.secureUrl,
+    uploadedAt: value.uploadedAt,
+  };
+  if (typeof value.assetId === "string" && value.assetId) {
+    answer.assetId = value.assetId;
+  }
+  if (
+    value.format === "jpg" ||
+    value.format === "jpeg" ||
+    value.format === "png" ||
+    value.format === "webp"
+  ) {
+    answer.format = value.format;
+  }
+  if (typeof value.bytes === "number" && Number.isFinite(value.bytes)) {
+    answer.bytes = value.bytes;
+  }
+  if (typeof value.width === "number" && Number.isFinite(value.width)) {
+    answer.width = value.width;
+  }
+  if (typeof value.height === "number" && Number.isFinite(value.height)) {
+    answer.height = value.height;
+  }
+  return answer;
+}
+
+type ImageUploadState = {
+  status: "idle" | "selected" | "uploading" | "uploaded" | "error";
+  progress: number;
+  error?: string;
+  fileName?: string;
+};
+
 const buildInitialValues = (fields: FormField[]): Record<string, unknown> => {
   const values: Record<string, unknown> = {};
   for (const field of fields) {
     if (field.type === "checkbox" || field.type === "committeeSelector") {
       values[field.key] = [];
+    } else if (field.type === "image") {
+      values[field.key] = null;
     } else {
       values[field.key] = "";
     }
@@ -68,6 +129,8 @@ const DynamicForm = ({
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [success, setSuccess] = useState(false);
   const [locked, setLocked] = useState(false);
+  const [imageUploads, setImageUploads] = useState<Record<string, ImageUploadState>>({});
+  const imageUploadRequestRef = useRef<Record<string, number>>({});
 
   const isDirty = hasNonEmptyValues(values);
   const {
@@ -89,6 +152,20 @@ const DynamicForm = ({
       setValues(restored);
       setFieldErrors({});
       setError(null);
+      setImageUploads((prev) => {
+        const next = { ...prev };
+        for (const field of form.fields) {
+          if (field.type === "image") {
+            const restoredValue = restored[field.key];
+            if (isImageAnswer(restoredValue)) {
+              next[field.key] = { status: "uploaded", progress: 100 };
+            } else {
+              next[field.key] = { status: "idle", progress: 0 };
+            }
+          }
+        }
+        return next;
+      });
     },
   });
 
@@ -99,6 +176,9 @@ const DynamicForm = ({
   }, [enableDraft, form.submittable, form.slug]);
 
   const sortedFields = [...form.fields].sort((a, b) => a.order - b.order);
+  const hasActiveImageUpload = Object.values(imageUploads).some(
+    (state) => state.status === "selected" || state.status === "uploading",
+  );
 
   const handleChange = (
     e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>,
@@ -137,6 +217,81 @@ const DynamicForm = ({
     setValues((prev) => ({ ...prev, [key]: entries }));
   };
 
+  const handleImageSelect = async (
+    field: FormField,
+    e: ChangeEvent<HTMLInputElement>,
+  ) => {
+    const file = e.target.files?.[0];
+    // Allow re-selecting the same file later.
+    e.target.value = "";
+    if (!file) return;
+
+    clearFieldError(field.key);
+    setError(null);
+
+    const requestId = (imageUploadRequestRef.current[field.key] ?? 0) + 1;
+    imageUploadRequestRef.current[field.key] = requestId;
+
+    setImageUploads((prev) => ({
+      ...prev,
+      [field.key]: { status: "selected", progress: 0, fileName: file.name },
+    }));
+    // Move to uploading immediately.
+    setImageUploads((prev) => ({
+      ...prev,
+      [field.key]: { status: "uploading", progress: 0, fileName: file.name },
+    }));
+    setValues((prev) => ({ ...prev, [field.key]: null }));
+
+    try {
+      const confirmed = await uploadImageSigned({
+        file,
+        purpose: "form_image",
+        formSlug: form.slug,
+        fieldKey: field.key,
+        onProgress: (progress) => {
+          if (imageUploadRequestRef.current[field.key] !== requestId) return;
+          setImageUploads((prev) => ({
+            ...prev,
+            [field.key]: {
+              status: "uploading",
+              progress: progress.percent,
+              fileName: file.name,
+            },
+          }));
+        },
+      });
+
+      if (imageUploadRequestRef.current[field.key] !== requestId) return;
+
+      const answer = toImageAnswer(confirmed);
+      setValues((prev) => ({ ...prev, [field.key]: answer }));
+      setImageUploads((prev) => ({
+        ...prev,
+        [field.key]: { status: "uploaded", progress: 100, fileName: file.name },
+      }));
+    } catch (err) {
+      if (imageUploadRequestRef.current[field.key] !== requestId) return;
+      const message =
+        err instanceof Error ? err.message : "Image upload failed. Please try again.";
+      setValues((prev) => ({ ...prev, [field.key]: null }));
+      setImageUploads((prev) => ({
+        ...prev,
+        [field.key]: { status: "error", progress: 0, fileName: file.name, error: message },
+      }));
+    }
+  };
+
+  const handleImageRemove = (key: string) => {
+    imageUploadRequestRef.current[key] = (imageUploadRequestRef.current[key] ?? 0) + 1;
+    setValues((prev) => ({ ...prev, [key]: null }));
+    setImageUploads((prev) => ({
+      ...prev,
+      [key]: { status: "idle", progress: 0 },
+    }));
+    clearFieldError(key);
+  };
+
   const validateField = (field: FormField, value: unknown): string | null => {
     if (field.required) {
       if (field.type === "committeeSelector") {
@@ -147,9 +302,21 @@ const DynamicForm = ({
         if (!(value as string[]).length) {
           return field.errorMessages?.required || "This field is required.";
         }
+      } else if (field.type === "image") {
+        if (!isImageAnswer(value)) {
+          return field.errorMessages?.required || "This field is required.";
+        }
       } else if (value === "" || value == null) {
         return field.errorMessages?.required || "This field is required.";
       }
+    }
+
+    if (field.type === "image") {
+      if (value == null) return null;
+      if (!isImageAnswer(value)) {
+        return "Please upload a valid image.";
+      }
+      return null;
     }
 
     if (field.validation && value !== "" && value != null) {
@@ -237,6 +404,10 @@ const DynamicForm = ({
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (hasActiveImageUpload) {
+      setError("Please wait for image uploads to finish before submitting.");
+      return;
+    }
     setSubmitting(true);
     setError(null);
 
@@ -293,7 +464,7 @@ const DynamicForm = ({
         }
         if (Object.keys(apiFieldErrors).length > 0) {
           setFieldErrors(apiFieldErrors);
-          // Don't echo the raw backend message verbatim — it may contain
+          // Don't echo the raw backend message verbatim - it may contain
           // internals. Field-level messages above are enough.
           setError("Please review the highlighted fields.");
           return;
@@ -377,6 +548,11 @@ const DynamicForm = ({
       {sortedFields.map((field) => {
         const baseClass =
           "w-full border border-gray-300 rounded-lg p-3 text-gray-800 focus:outline-none focus:ring-2 focus:ring-[#05568D]/40 focus:border-[#05568D] transition duration-200";
+        const imageValue = isImageAnswer(values[field.key])
+          ? (values[field.key] as ImageAnswer)
+          : null;
+        const imageUpload = imageUploads[field.key];
+        const imageStatus = imageUpload?.status ?? (imageValue ? "uploaded" : "idle");
 
         return (
           <div key={field.key}>
@@ -473,6 +649,64 @@ const DynamicForm = ({
                   handleCommitteeChange(field.key, entries)
                 }
               />
+            ) : field.type === "image" ? (
+              <div className="space-y-3">
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  onChange={(e) => {
+                    void handleImageSelect(field, e);
+                  }}
+                  disabled={imageStatus === "uploading" || imageStatus === "selected"}
+                  className="block w-full text-sm text-gray-700 file:mr-4 file:rounded-lg file:border-0 file:bg-[#05568D]/10 file:px-4 file:py-2 file:text-sm file:font-semibold file:text-[#05568D] hover:file:bg-[#05568D]/20 disabled:opacity-60"
+                />
+
+                {imageStatus === "uploading" || imageStatus === "selected" ? (
+                  <div className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2">
+                    <div className="flex items-center justify-between gap-3 text-xs text-blue-700">
+                      <span className="truncate">
+                        {imageUpload?.fileName ? `Uploading ${imageUpload.fileName}...` : "Uploading image..."}
+                      </span>
+                      <span>{imageUpload?.progress ?? 0}%</span>
+                    </div>
+                    <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-blue-100">
+                      <div
+                        className="h-full rounded-full bg-[#05568D] transition-all duration-200"
+                        style={{ width: `${imageUpload?.progress ?? 0}%` }}
+                      />
+                    </div>
+                  </div>
+                ) : null}
+
+                {imageStatus === "uploaded" && imageValue ? (
+                  <div className="flex items-start gap-3 rounded-lg border border-emerald-200 bg-emerald-50 p-3">
+                    <img
+                      src={imageValue.secureUrl}
+                      alt={field.label}
+                      className="h-20 w-20 rounded-md border border-emerald-200 object-cover bg-white"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-medium text-emerald-800">Image uploaded</p>
+                      <p className="text-xs text-emerald-700 truncate">
+                        {imageUpload?.fileName || imageValue.publicId}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => handleImageRemove(field.key)}
+                        className="mt-2 text-xs font-semibold text-red-600 hover:text-red-700 underline underline-offset-2"
+                      >
+                        Remove image
+                      </button>
+                    </div>
+                  </div>
+                ) : null}
+
+                {imageStatus === "error" && imageUpload?.error ? (
+                  <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+                    {imageUpload.error}
+                  </div>
+                ) : null}
+              </div>
             ) : (
               <input
                 type={
@@ -481,7 +715,7 @@ const DynamicForm = ({
                 name={field.key}
                 required={field.required}
                 placeholder={field.placeholder}
-                value={values[field.key] as string | number}
+                value={(values[field.key] as string | number) ?? ""}
                 onChange={handleChange}
                 minLength={field.validation?.minLength}
                 maxLength={field.validation?.maxLength ?? 2000}
@@ -524,14 +758,16 @@ const DynamicForm = ({
         </div>
         <button
           type="submit"
-          disabled={submitting || locked}
+          disabled={submitting || locked || hasActiveImageUpload}
           className="bg-[#05568D] text-white px-8 py-2.5 rounded-full hover:bg-[#033e66] active:scale-95 transition-all duration-300 font-semibold shadow-md hover:shadow-lg w-full sm:w-auto disabled:opacity-50"
         >
           {submitting
             ? "Submitting..."
-            : locked
-              ? "Registration Unavailable"
-              : "Submit"}
+            : hasActiveImageUpload
+              ? "Uploading image..."
+              : locked
+                ? "Registration Unavailable"
+                : "Submit"}
         </button>
       </div>
     </form>
