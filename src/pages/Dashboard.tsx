@@ -7,6 +7,11 @@ import { FeedbackDashboard } from "../pages";
 import { SideBarContent } from "../components";
 import { signOut } from "../lib/auth-client";
 import { toFriendlyErrorMessage, type ApiError } from "../lib/apiError";
+import { uploadImageSigned } from "../service/upload";
+import type {
+  BoardAvatarRef,
+  CreateBoardMemberInput,
+} from "../service/board";
 import FormsDashboard from "./FormsDashboard";
 import FormDetailDashboard from "./FormDetailDashboard";
 import {
@@ -52,6 +57,8 @@ function Dashboard() {
   const [formError, setFormError] = useState<string | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [isUploading, setIsUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState<number | null>(null);
   const [currentMember, setCurrentMember] = useState<CurrentMemberFormState>({
     name: "",
     email: "",
@@ -101,6 +108,8 @@ function Dashboard() {
       boardYear: 2026,
     });
     setSelectedFile(null);
+    setUploadProgress(null);
+    setIsUploading(false);
     setIsEditing(false);
     setFormError(null);
     setIsModalOpen(true);
@@ -120,30 +129,16 @@ function Dashboard() {
       boardYear: member.boardYear || 2026,
     });
     setSelectedFile(null);
+    setUploadProgress(null);
+    setIsUploading(false);
     setIsEditing(true);
     setFormError(null);
     setIsModalOpen(true);
   };
 
-  const handleSaveMember = (e: SubmitEvent<HTMLFormElement>) => {
+  const handleSaveMember = async (e: SubmitEvent<HTMLFormElement>) => {
     e.preventDefault();
-
-    const formData = new FormData();
-    formData.append("name", currentMember.name);
-    if (currentMember.email) {
-      formData.append("email", currentMember.email);
-    }
-    formData.append("bio", currentMember.bio);
-    formData.append("position", currentMember.position);
-    formData.append("memberType", currentMember.memberType);
-    if (currentMember.memberType !== "officer") {
-      formData.append("track", currentMember.track);
-    }
-    formData.append("gender", currentMember.gender);
-    if (currentMember.linkedin_url) {
-      formData.append("linkedin_url", currentMember.linkedin_url);
-    }
-    formData.append("boardYear", currentMember.boardYear.toString());
+    setFormError(null);
 
     if (selectedFile) {
       const allowed = ["image/jpeg", "image/png", "image/webp"];
@@ -154,15 +149,61 @@ function Dashboard() {
         setFormError("Avatar must be a JPEG, PNG, or WebP image under 10MB.");
         return;
       }
-      formData.append("avatar", selectedFile);
+    }
+
+    let avatarRef: BoardAvatarRef | undefined;
+    if (selectedFile) {
+      try {
+        setIsUploading(true);
+        setUploadProgress(0);
+        const confirmed = await uploadImageSigned({
+          file: selectedFile,
+          purpose: "board_avatar",
+          onProgress: (progress) => {
+            setUploadProgress(progress.percent);
+          },
+        });
+        avatarRef = {
+          publicId: confirmed.publicId,
+          secureUrl: confirmed.secureUrl,
+        };
+      } catch (err) {
+        setFormError(describeMemberError(err, "Failed to upload avatar."));
+        return;
+      } finally {
+        setIsUploading(false);
+      }
+    }
+
+    const body: CreateBoardMemberInput = {
+      name: currentMember.name,
+      bio: currentMember.bio,
+      position: currentMember.position,
+      memberType: currentMember.memberType,
+      gender: currentMember.gender,
+      boardYear: currentMember.boardYear,
+    };
+
+    if (currentMember.email) {
+      body.email = currentMember.email;
+    }
+    if (currentMember.memberType !== "officer") {
+      body.track = currentMember.track;
+    }
+    if (currentMember.linkedin_url) {
+      body.linkedin_url = currentMember.linkedin_url;
+    }
+    if (avatarRef) {
+      body.avatar = avatarRef;
     }
 
     if (isEditing && currentMember.id) {
       updateMember(
-        { id: currentMember.id, formData },
+        { id: currentMember.id, body },
         {
           onSuccess: () => {
             setFormError(null);
+            setUploadProgress(null);
             setIsModalOpen(false);
           },
           onError: (err: unknown) => {
@@ -170,22 +211,22 @@ function Dashboard() {
           },
         },
       );
-    } else {
-      createMember(
-        { formData },
-        {
-          onSuccess: () => {
-            setFormError(null);
-            setIsModalOpen(false);
-          },
-          onError: (err: unknown) => {
-            setFormError(
-              describeMemberError(err, "Failed to create member."),
-            );
-          },
-        },
-      );
+      return;
     }
+
+    createMember(
+      { body },
+      {
+        onSuccess: () => {
+          setFormError(null);
+          setUploadProgress(null);
+          setIsModalOpen(false);
+        },
+        onError: (err: unknown) => {
+          setFormError(describeMemberError(err, "Failed to create member."));
+        },
+      },
+    );
   };
 
   const handleFieldChange = <K extends keyof CurrentMemberFormState>(
@@ -231,9 +272,7 @@ function Dashboard() {
           setMemberIdToDelete(null);
         },
         onError: (err: unknown) => {
-          setDeleteError(
-            describeMemberError(err, "Failed to delete member."),
-          );
+          setDeleteError(describeMemberError(err, "Failed to delete member."));
         },
       },
     );
@@ -345,6 +384,8 @@ function Dashboard() {
         currentMember={currentMember}
         selectedFile={selectedFile}
         isPending={isCreating || isUpdating}
+        isUploading={isUploading}
+        uploadProgress={uploadProgress}
         errorMessage={formError}
         boardMeta={boardMeta}
         onClose={() => setIsModalOpen(false)}

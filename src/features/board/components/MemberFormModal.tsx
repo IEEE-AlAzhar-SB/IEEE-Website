@@ -10,6 +10,8 @@ interface MemberFormModalProps {
   currentMember: CurrentMemberFormState;
   selectedFile: File | null;
   isPending: boolean;
+  isUploading?: boolean;
+  uploadProgress?: number | null;
   errorMessage?: string | null;
   boardMeta?: BoardMetaResponse | null;
   onClose: () => void;
@@ -27,6 +29,8 @@ const MemberFormModal = ({
   currentMember,
   selectedFile,
   isPending,
+  isUploading = false,
+  uploadProgress = null,
   errorMessage,
   boardMeta,
   onClose,
@@ -35,6 +39,8 @@ const MemberFormModal = ({
   onFileChange,
 }: MemberFormModalProps) => {
   if (!isOpen) return null;
+
+  const isBusy = isPending || isUploading;
 
   const handleInputChange = (
     e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>,
@@ -69,15 +75,8 @@ const MemberFormModal = ({
       // Client-side guard only (backend MUST re-validate): raster images,
       // 10 MB max to match the UI copy. SVG is rejected (script-capable).
       const allowed = ["image/jpeg", "image/png", "image/webp"];
-      if (!allowed.includes(file.type)) {
+      if (!allowed.includes(file.type) || file.size > 10 * 1024 * 1024) {
         e.target.value = "";
-        onFileChange(null);
-        return;
-      }
-      if (file.size > 10 * 1024 * 1024) {
-        e.target.value = "";
-        onFileChange(null);
-        return;
       }
     }
     onFileChange(file);
@@ -103,7 +102,7 @@ const MemberFormModal = ({
           <h3 className="text-lg font-bold text-white">
             {isEditing ? "Edit Board Member" : "Add New Council Member"}
           </h3>
-          <button onClick={onClose} className="text-slate-400 hover:text-white">
+          <button onClick={onClose} className="text-slate-400 hover:text-white" disabled={isBusy}>
             <FiX size={20} />
           </button>
         </div>
@@ -313,7 +312,9 @@ const MemberFormModal = ({
             </label>
             <div
               className="border border-dashed border-slate-600 rounded-xl p-4 text-center cursor-pointer text-xs text-slate-300 flex flex-col items-center justify-center gap-2 bg-[#0F172A] hover:bg-slate-800 transition"
-              onClick={() => document.getElementById("file-input")?.click()}
+              onClick={() => {
+                if (!isBusy) document.getElementById("file-input")?.click();
+              }}
             >
               <FiImage size={24} className="text-slate-500" />
               <span>
@@ -327,13 +328,30 @@ const MemberFormModal = ({
                 className="hidden"
                 accept="image/*"
                 onChange={handleFileChange}
+                disabled={isBusy}
               />
             </div>
+            {isUploading && (
+              <div className="mt-2 text-xs text-slate-300">
+                Uploading avatar{uploadProgress !== null ? `... ${uploadProgress}%` : "..."}
+                <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-slate-700">
+                  <div
+                    className="h-full bg-blue-500 transition-all"
+                    style={{ width: `${Math.max(0, Math.min(100, uploadProgress ?? 0))}%` }}
+                  />
+                </div>
+              </div>
+            )}
+            {!isUploading && selectedFile && (
+              <p className="mt-2 text-xs text-slate-400">
+                The image will be uploaded when you save.
+              </p>
+            )}
           </div>
 
           {errorMessage && (
             <div className="bg-red-500/10 border border-red-500/20 text-red-300 text-xs rounded-xl p-3 flex items-center gap-2">
-              <FiX className="text-red-400 shrink-0 cursor-pointer" size={16} onClick={() => {}} />
+              <FiX className="text-red-400 shrink-0" size={16} />
               <span>{errorMessage}</span>
             </div>
           )}
@@ -343,16 +361,16 @@ const MemberFormModal = ({
               type="button"
               onClick={onClose}
               className="px-4 py-2 bg-slate-800 text-slate-300 rounded-xl text-sm hover:bg-slate-700 transition"
-              disabled={isPending}
+              disabled={isBusy}
             >
               Cancel
             </button>
             <button
               type="submit"
-              disabled={isPending}
+              disabled={isBusy}
               className="px-5 py-2 bg-blue-600 text-white rounded-xl text-sm font-semibold hover:bg-blue-500 shadow-lg shadow-blue-500/10 transition disabled:opacity-50 flex items-center gap-2"
             >
-              {isPending ? "Saving..." : "Save Changes"}
+              {isUploading ? "Uploading..." : isPending ? "Saving..." : "Save Changes"}
             </button>
           </div>
         </form>
