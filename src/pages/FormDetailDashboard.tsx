@@ -11,7 +11,7 @@ import {
   FiCopy,
   FiCheck,
 } from "react-icons/fi";
-import { useEventsQuery } from "../hooks";
+import { useEventByIdQuery } from "../hooks";
 import { toFriendlyErrorMessage } from "../lib/apiError";
 import {
   DynamicForm,
@@ -59,7 +59,9 @@ function FormDetailDashboard() {
     refetch,
   } = useFormDetailQuery(slug ?? "");
 
-  const { data: events = [] } = useEventsQuery();
+  const { data: linkedEvent } = useEventByIdQuery(form?.sanityEventId ?? "", {
+    enabled: !!form?.sanityEventId,
+  });
 
   const updateFormMutation = useUpdateForm(slug ?? "");
   const updateStatusMutation = useUpdateFormStatus(slug ?? "");
@@ -99,11 +101,7 @@ function FormDetailDashboard() {
     return form.fields.filter((f) => !f.isSystem).length;
   }, [form?.fields]);
 
-  const linkedEventName = useMemo(() => {
-    if (!form?.sanityEventId) return null;
-    const event = events.find((e) => e._id === form.sanityEventId);
-    return event?.title ?? null;
-  }, [form?.sanityEventId, events]);
+  const linkedEventName = linkedEvent?.title ?? null;
 
   const handleStatusChange = (status: "active" | "closed") => {
     updateStatusMutation.mutate(status, {
@@ -591,7 +589,6 @@ function FormDetailDashboard() {
         isOpen={isSettingsModalOpen}
         isEditing={true}
         form={form}
-        events={events}
         isPending={updateFormMutation.isPending}
         errorMessage={settingsError}
         onClose={() => {
