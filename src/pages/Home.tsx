@@ -2,10 +2,16 @@ import { useMemo } from "react";
 import { Link } from "react-router-dom";
 import { FaArrowUp } from "react-icons/fa";
 
-import { useBoardQuery, useEventsQuery, useHomeHeroImages } from "../hooks";
+import {
+  useBoardQuery,
+  useEventYearsQuery,
+  useEventsQuery,
+  useHomeHeroImages,
+} from "../hooks";
 import { usePrefetchRoute } from "../hooks/usePrefetchRoute";
 import { selectMemberPosition } from "../utils/member.position";
 import { CardSlider, CardEvent, CardLogo, Card, Reveal } from "../components";
+import type { EventsYearFilter, SanityEvent } from "../service/events";
 import { BoardMember } from "../types";
 
 import Logo from "../assets/logo.WebP";
@@ -49,7 +55,72 @@ const Home = () => {
   } = useHomeHeroImages();
   const officers: BoardMember[] = data?.officer ?? [];
 
-  const { data: events } = useEventsQuery();
+  const { data: eventYears } = useEventYearsQuery();
+  const yearsLoaded = eventYears !== undefined;
+  const latestYear = eventYears?.years[0];
+  const previousYear = eventYears?.years[1];
+  const baseFilter: EventsYearFilter = !yearsLoaded
+    ? "latest"
+    : latestYear !== undefined
+      ? latestYear
+      : "all";
+
+  const latestQuery = useEventsQuery(baseFilter, { enabled: yearsLoaded });
+  const latestEvents = latestQuery.data;
+
+  // If the latest year has fewer than 5 events, include the previous
+  // available year too (one fallback year only).
+  const shouldFallback =
+    yearsLoaded &&
+    latestYear !== undefined &&
+    previousYear !== undefined &&
+    latestQuery.isSuccess &&
+    (latestEvents?.length ?? 0) < 5;
+
+  const previousQuery = useEventsQuery(previousYear ?? "all", {
+    enabled: shouldFallback,
+  });
+  const previousEvents = previousQuery.data;
+
+  const events = useMemo<SanityEvent[] | undefined>(() => {
+    if (!yearsLoaded) return undefined;
+
+    const fallbackActive = shouldFallback && previousQuery.isSuccess;
+    const combined = fallbackActive
+      ? [...(latestEvents ?? []), ...(previousEvents ?? [])]
+      : latestEvents;
+    if (!combined) return undefined;
+
+    // De-dupe by _id and order by startDate descending, invalid/unknown
+    // dates last.
+    const seen = new Set<string>();
+    const unique = combined.filter((event) => {
+      if (!event._id) return true;
+      if (seen.has(event._id)) return false;
+      seen.add(event._id);
+      return true;
+    });
+
+    const toTime = (event: SanityEvent) => {
+      const time = new Date(event.startDate).getTime();
+      return Number.isNaN(time) ? null : time;
+    };
+
+    return [...unique].sort((a, b) => {
+      const aTime = toTime(a);
+      const bTime = toTime(b);
+      if (aTime === null && bTime === null) return 0;
+      if (aTime === null) return 1;
+      if (bTime === null) return -1;
+      return bTime - aTime;
+    });
+  }, [
+    yearsLoaded,
+    shouldFallback,
+    previousQuery.isSuccess,
+    latestEvents,
+    previousEvents,
+  ]);
 
   const prefetchJoinUs = usePrefetchRoute("joinUs");
   const prefetchAbout = usePrefetchRoute("about");
@@ -246,7 +317,7 @@ const Home = () => {
         </div>
 
         <div className="mt-2 mb-12">
-          {events && <CardSlider cards={eventCards} />}
+          {eventCards.length > 0 && <CardSlider cards={eventCards} />}
         </div>
       </Reveal>
 
