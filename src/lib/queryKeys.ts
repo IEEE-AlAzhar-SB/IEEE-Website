@@ -1,3 +1,5 @@
+import type { EventsYearFilter } from "../service/events";
+
 export const queryKeys = {
   board: {
     all: ["board"] as const,
@@ -33,9 +35,15 @@ export const queryKeys = {
     all: ["events"] as const,
     byId: (id: string) => ["events", id] as const,
     bySlug: (slug: string) => ["events", "slug", slug] as const,
+    list: (year: EventsYearFilter = "all") =>
+      ["events", "list", String(year)] as const,
+    years: ["events", "years"] as const,
   },
   committees: {
     all: ["committees"] as const,
+    list: (year?: number) =>
+      ["committees", "list", year ?? "latest"] as const,
+    years: ["committees", "years"] as const,
   },
   boardYears: {
     all: ["boardYears"] as const,
