@@ -16,7 +16,6 @@ import {
   type CreateFormInput,
   type UpdateFormInput,
 } from "../features/forms";
-import { useEventsQuery } from "../hooks";
 import { ToastNotification } from "../components";
 import { toFriendlyErrorMessage } from "../lib/apiError";
 
@@ -28,8 +27,6 @@ function FormsDashboard() {
     error,
     refetch,
   } = useFormsQuery();
-
-  const { data: events = [] } = useEventsQuery();
 
   const totalCount = forms?.length ?? 0;
   const activeCount = forms?.filter((f) => f.status === "active").length ?? 0;
@@ -162,7 +159,6 @@ function FormsDashboard() {
       <FormSettingsModal
         isOpen={isCreateModalOpen}
         isEditing={false}
-        events={events}
         isPending={createMutation.isPending}
         errorMessage={
           createMutation.error
