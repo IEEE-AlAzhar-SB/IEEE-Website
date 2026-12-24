@@ -4,6 +4,93 @@ import type { CreateFormInput, UpdateFormInput, AdminFormDTO } from "../types";
 import { useEventYearsQuery, useEventsQuery } from "../../../hooks";
 import type { EventsYearFilter } from "../../../service/events";
 
+const inputClass =
+  "w-full px-4 py-2.5 bg-[#0F172A] border border-slate-600 rounded-xl text-white text-sm focus:outline-none focus:border-blue-500";
+
+interface CreateEventPickerProps {
+  sanityEventId: string;
+  onSanityEventIdChange: (id: string) => void;
+}
+
+const CreateEventPicker = ({
+  sanityEventId,
+  onSanityEventIdChange,
+}: CreateEventPickerProps) => {
+  const [selectedYear, setSelectedYear] = useState<number | "unknown" | null>(
+    null,
+  );
+
+  const { data: eventYearsData, isLoading: eventYearsLoading } =
+    useEventYearsQuery();
+  const availableYears = eventYearsData?.years ?? [];
+  const hasUnknownYear = eventYearsData?.hasUnknown ?? false;
+
+  const effectiveYear: number | "unknown" | null =
+    selectedYear ??
+    availableYears[0] ??
+    (hasUnknownYear ? "unknown" : null);
+  const yearFilterReady = effectiveYear !== null;
+  const yearFilter: EventsYearFilter = effectiveYear ?? "all";
+
+  const { data: events = [], isLoading: eventsLoading } = useEventsQuery(
+    yearFilter,
+    { enabled: yearFilterReady },
+  );
+
+  return (
+    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+      <div>
+        <label className="text-xs font-semibold text-slate-300 uppercase block mb-1">
+          Year
+        </label>
+        <select
+          value={effectiveYear != null ? String(effectiveYear) : ""}
+          onChange={(e) => {
+            const value = e.target.value;
+            setSelectedYear(value === "unknown" ? "unknown" : Number(value));
+            onSanityEventIdChange("");
+          }}
+          disabled={eventYearsLoading || effectiveYear === null}
+          className={`${inputClass} disabled:opacity-50`}
+        >
+          {effectiveYear === null ? (
+            <option value="">
+              {eventYearsLoading ? "Loading years..." : "No years"}
+            </option>
+          ) : (
+            <>
+              {availableYears.map((year) => (
+                <option key={year} value={String(year)}>
+                  {year}
+                </option>
+              ))}
+              {hasUnknownYear && <option value="unknown">Unknown</option>}
+            </>
+          )}
+        </select>
+      </div>
+      <div>
+        <label className="text-xs font-semibold text-slate-300 uppercase block mb-1">
+          Link to Event (optional)
+        </label>
+        <select
+          value={sanityEventId}
+          onChange={(e) => onSanityEventIdChange(e.target.value)}
+          disabled={!yearFilterReady || eventsLoading}
+          className={`${inputClass} capitalize disabled:opacity-50`}
+        >
+          <option value="">No linked event</option>
+          {events.map((event) => (
+            <option key={event._id} value={event._id}>
+              {event.title}
+            </option>
+          ))}
+        </select>
+      </div>
+    </div>
+  );
+};
+
 interface FormSettingsModalProps {
   isOpen: boolean;
   isEditing: boolean;
@@ -29,26 +116,6 @@ const FormSettingsModal = ({
   const [closesAt, setClosesAt] = useState("");
   const [submissionLimit, setSubmissionLimit] = useState("");
   const [sanityEventId, setSanityEventId] = useState("");
-  const [selectedYear, setSelectedYear] = useState<number | "unknown" | null>(
-    null,
-  );
-
-  const { data: eventYearsData, isLoading: eventYearsLoading } =
-    useEventYearsQuery();
-  const availableYears = eventYearsData?.years ?? [];
-  const hasUnknownYear = eventYearsData?.hasUnknown ?? false;
-
-  const effectiveYear: number | "unknown" | null =
-    selectedYear ??
-    availableYears[0] ??
-    (hasUnknownYear ? "unknown" : null);
-  const yearFilterReady = effectiveYear !== null;
-  const yearFilter: EventsYearFilter = effectiveYear ?? "all";
-
-  const { data: events = [], isLoading: eventsLoading } = useEventsQuery(
-    yearFilter,
-    { enabled: isOpen && !isEditing && yearFilterReady },
-  );
 
   useEffect(() => {
     if (isEditing && form) {
@@ -58,7 +125,6 @@ const FormSettingsModal = ({
       setClosesAt(form.closesAt ? form.closesAt.slice(0, 16) : "");
       setSubmissionLimit(form.submissionLimit?.toString() ?? "");
       setSanityEventId(form.sanityEventId || "");
-      setSelectedYear(null);
     } else {
       setTitle("");
       setDescription("");
@@ -66,7 +132,6 @@ const FormSettingsModal = ({
       setClosesAt("");
       setSubmissionLimit("");
       setSanityEventId("");
-      setSelectedYear(null);
     }
   }, [isEditing, form, isOpen]);
 
@@ -93,9 +158,6 @@ const FormSettingsModal = ({
       });
     }
   };
-
-  const inputClass =
-    "w-full px-4 py-2.5 bg-[#0F172A] border border-slate-600 rounded-xl text-white text-sm focus:outline-none focus:border-blue-500";
 
   return (
     <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[999999] flex items-center justify-center p-4">
@@ -177,61 +239,10 @@ const FormSettingsModal = ({
           </div>
 
           {!isEditing && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label className="text-xs font-semibold text-slate-300 uppercase block mb-1">
-                  Year
-                </label>
-                <select
-                  value={effectiveYear != null ? String(effectiveYear) : ""}
-                  onChange={(e) => {
-                    const value = e.target.value;
-                    if (!value) return;
-                    setSelectedYear(
-                      value === "unknown" ? "unknown" : Number(value),
-                    );
-                    setSanityEventId("");
-                  }}
-                  disabled={eventYearsLoading || effectiveYear === null}
-                  className={`${inputClass} disabled:opacity-50`}
-                >
-                  {effectiveYear === null ? (
-                    <option value="">
-                      {eventYearsLoading ? "Loading years..." : "No years"}
-                    </option>
-                  ) : (
-                    <>
-                      {availableYears.map((year) => (
-                        <option key={year} value={String(year)}>
-                          {year}
-                        </option>
-                      ))}
-                      {hasUnknownYear && (
-                        <option value="unknown">Unknown</option>
-                      )}
-                    </>
-                  )}
-                </select>
-              </div>
-              <div>
-                <label className="text-xs font-semibold text-slate-300 uppercase block mb-1">
-                  Link to Event (optional)
-                </label>
-                <select
-                  value={sanityEventId}
-                  onChange={(e) => setSanityEventId(e.target.value)}
-                  disabled={!yearFilterReady || eventsLoading}
-                  className={`${inputClass} capitalize disabled:opacity-50`}
-                >
-                  <option value="">No linked event</option>
-                  {events.map((event) => (
-                    <option key={event._id} value={event._id}>
-                      {event.title}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
+            <CreateEventPicker
+              sanityEventId={sanityEventId}
+              onSanityEventIdChange={setSanityEventId}
+            />
           )}
 
           {errorMessage && (
