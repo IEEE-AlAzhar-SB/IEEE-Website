@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { FiX, FiPlus, FiTrash2 } from "react-icons/fi";
-import type { FormField, AddFieldInput, UpdateFieldInput } from "../types";
+import type { FormField, FormSection, AddFieldInput, UpdateFieldInput } from "../types";
 
 type FieldType = FormField["type"];
 
@@ -8,6 +8,7 @@ interface FieldBuilderModalProps {
   isOpen: boolean;
   isEditing: boolean;
   field?: FormField | null;
+  sections?: FormSection[];
   isPending: boolean;
   errorMessage?: string | null;
   onClose: () => void;
@@ -33,6 +34,7 @@ export default function FieldBuilderModal({
   isOpen,
   isEditing,
   field,
+  sections = [],
   isPending,
   errorMessage,
   onClose,
@@ -44,6 +46,7 @@ export default function FieldBuilderModal({
   const [required, setRequired] = useState(false);
   const [placeholder, setPlaceholder] = useState("");
   const [helpText, setHelpText] = useState("");
+  const [sectionKey, setSectionKey] = useState<string>("");
   const [options, setOptions] = useState<string[]>([]);
   const [newOption, setNewOption] = useState("");
   const [minLength, setMinLength] = useState("");
@@ -66,6 +69,7 @@ export default function FieldBuilderModal({
         setRequired(field.required);
         setPlaceholder(field.placeholder ?? "");
         setHelpText(field.helpText ?? "");
+        setSectionKey(field.sectionKey ?? "");
         setOptions(field.options ? [...field.options] : []);
         setMinLength(field.validation?.minLength?.toString() ?? "");
         setMaxLength(field.validation?.maxLength?.toString() ?? "");
@@ -84,6 +88,7 @@ export default function FieldBuilderModal({
         setRequired(false);
         setPlaceholder("");
         setHelpText("");
+        setSectionKey("");
         setOptions([]);
         setNewOption("");
         setMinLength("");
@@ -158,6 +163,9 @@ export default function FieldBuilderModal({
         helpText,
         options,
         errorMessages: errorMessagesOut,
+        ...(sections.length > 0 || field?.sectionKey
+          ? { sectionKey: sectionKey || null }
+          : {}),
       });
     } else {
       const validation: Record<string, unknown> = {};
@@ -259,6 +267,28 @@ export default function FieldBuilderModal({
               >
                 Required
               </label>
+            </div>
+          )}
+
+          {isEditing && sections.length > 0 && (
+            <div>
+              <label className="text-xs font-semibold text-slate-300 uppercase block mb-1">
+                Section
+              </label>
+              <select
+                value={sectionKey}
+                onChange={(e) => setSectionKey(e.target.value)}
+                className="w-full px-4 py-2.5 bg-[#0F172A] border border-slate-600 rounded-xl text-white text-sm focus:outline-none focus:border-blue-500"
+              >
+                <option value="">Ungrouped</option>
+                {[...sections]
+                  .sort((a, b) => a.order - b.order)
+                  .map((s) => (
+                    <option key={s.key} value={s.key}>
+                      {s.title}
+                    </option>
+                  ))}
+              </select>
             </div>
           )}
 

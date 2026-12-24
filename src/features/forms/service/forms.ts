@@ -5,6 +5,8 @@ import {
   UpdateFormInput,
   AddFieldInput,
   UpdateFieldInput,
+  CreateSectionInput,
+  UpdateSectionInput,
   PublicFormDTO,
   SubmissionsResponse,
   ExportResponse,
@@ -185,6 +187,67 @@ export const reorderFields = async (
   await throwIfNotOk(res);
   if (res.status === 204) return;
   await res.json();
+};
+
+// ─── Admin: Section management ───
+
+export const addSection = async (
+  slug: string,
+  input: CreateSectionInput,
+): Promise<AdminFormDTO> => {
+  const res = await fetch(`/api/v1/admin/forms/${encodeURIComponent(slug)}/sections`, {
+    method: "POST",
+    credentials: "include",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  await throwIfNotOk(res);
+  const json = await res.json();
+  return json.data as AdminFormDTO;
+};
+
+export const updateSection = async (
+  slug: string,
+  sectionKey: string,
+  input: UpdateSectionInput,
+): Promise<AdminFormDTO> => {
+  const res = await fetch(`/api/v1/admin/forms/${encodeURIComponent(slug)}/sections/${encodeURIComponent(sectionKey)}`, {
+    method: "PATCH",
+    credentials: "include",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  await throwIfNotOk(res);
+  const json = await res.json();
+  return json.data as AdminFormDTO;
+};
+
+export const deleteSection = async (
+  slug: string,
+  sectionKey: string,
+): Promise<void> => {
+  const res = await fetch(`/api/v1/admin/forms/${encodeURIComponent(slug)}/sections/${encodeURIComponent(sectionKey)}`, {
+    method: "DELETE",
+    credentials: "include",
+  });
+  await throwIfNotOk(res);
+  if (res.status === 204) return;
+  await res.json();
+};
+
+export const reorderSections = async (
+  slug: string,
+  orderedKeys: string[],
+): Promise<AdminFormDTO> => {
+  const res = await fetch(`/api/v1/admin/forms/${encodeURIComponent(slug)}/sections/reorder`, {
+    method: "POST",
+    credentials: "include",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ orderedKeys }),
+  });
+  await throwIfNotOk(res);
+  const json = await res.json();
+  return json.data as AdminFormDTO;
 };
 
 // ─── Admin: Submissions ───

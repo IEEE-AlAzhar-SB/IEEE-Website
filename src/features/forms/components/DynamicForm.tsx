@@ -176,6 +176,13 @@ const DynamicForm = ({
   }, [enableDraft, form.submittable, form.slug]);
 
   const sortedFields = [...form.fields].sort((a, b) => a.order - b.order);
+  const sortedSections = [...(form.sections ?? [])].sort(
+    (a, b) => a.order - b.order,
+  );
+  const sectionKeySet = new Set(sortedSections.map((s) => s.key));
+  const ungroupedFields = sortedFields.filter(
+    (f) => !f.sectionKey || !sectionKeySet.has(f.sectionKey),
+  );
   const hasActiveImageUpload = Object.values(imageUploads).some(
     (state) => state.status === "selected" || state.status === "uploading",
   );
@@ -535,6 +542,205 @@ const DynamicForm = ({
     );
   }
 
+  const renderField = (field: FormField) => {
+    const baseClass =
+      "w-full border border-gray-300 rounded-lg p-3 text-gray-800 focus:outline-none focus:ring-2 focus:ring-[#05568D]/40 focus:border-[#05568D] transition duration-200";
+    const imageValue = isImageAnswer(values[field.key])
+      ? (values[field.key] as ImageAnswer)
+      : null;
+    const imageUpload = imageUploads[field.key];
+    const imageStatus = imageUpload?.status ?? (imageValue ? "uploaded" : "idle");
+
+    return (
+      <div key={field.key}>
+        <label className="text-sm font-semibold text-gray-700 mb-1.5 block">
+          {field.label}{" "}
+          {field.required && <span className="text-red-600">*</span>}
+        </label>
+
+        {field.type === "textarea" ? (
+          <textarea
+            name={field.key}
+            required={field.required}
+            placeholder={field.placeholder}
+            value={(values[field.key] as string) ?? ""}
+            onChange={handleChange}
+            rows={4}
+            minLength={field.validation?.minLength}
+            maxLength={field.validation?.maxLength}
+            className={`${baseClass} resize-none`}
+          />
+        ) : field.type === "select" ? (
+          <select
+            name={field.key}
+            required={field.required}
+            value={(values[field.key] as string) ?? ""}
+            onChange={handleChange}
+            className={`${baseClass} bg-white`}
+          >
+            <option value="">
+              {field.placeholder || "Select an option"}
+            </option>
+            {field.options.map((opt) => (
+              <option key={opt} value={opt}>
+                {opt}
+              </option>
+            ))}
+          </select>
+        ) : field.type === "radio" ? (
+          <div className="flex flex-col gap-2 mt-1">
+            {field.options.map((opt) => (
+              <label
+                key={opt}
+                className="flex items-center gap-2 text-sm text-gray-700"
+              >
+                <input
+                  type="radio"
+                  name={field.key}
+                  value={opt}
+                  checked={values[field.key] === opt}
+                  onChange={handleChange}
+                  required={field.required}
+                  className="text-[#05568D] focus:ring-[#05568D]/40"
+                />
+                {opt}
+              </label>
+            ))}
+          </div>
+        ) : field.type === "date" ? (
+          <input
+            type="date"
+            name={field.key}
+            required={field.required}
+            placeholder={field.placeholder}
+            value={(values[field.key] as string) ?? ""}
+            onChange={handleChange}
+            min={field.validation?.min}
+            max={field.validation?.max}
+            className={baseClass}
+          />
+        ) : field.type === "checkbox" ? (
+          <div className="flex flex-col gap-2 mt-1">
+            {field.options.map((opt) => (
+              <label
+                key={opt}
+                className="flex items-center gap-2 text-sm text-gray-700"
+              >
+                <input
+                  type="checkbox"
+                  checked={((values[field.key] as string[]) ?? []).includes(
+                    opt,
+                  )}
+                  onChange={() => handleCheckboxChange(field.key, opt)}
+                  className="text-[#05568D] focus:ring-[#05568D]/40 rounded"
+                />
+                {opt}
+              </label>
+            ))}
+          </div>
+        ) : field.type === "committeeSelector" ? (
+          <CommitteeSelectorField
+            field={field}
+            value={(values[field.key] as CommitteeRegistration[]) ?? []}
+            onChange={(entries) =>
+              handleCommitteeChange(field.key, entries)
+            }
+          />
+        ) : field.type === "image" ? (
+          <div className="space-y-3">
+            <input
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              onChange={(e) => {
+                void handleImageSelect(field, e);
+              }}
+              disabled={imageStatus === "uploading" || imageStatus === "selected"}
+              className="block w-full text-sm text-gray-700 file:mr-4 file:rounded-lg file:border-0 file:bg-[#05568D]/10 file:px-4 file:py-2 file:text-sm file:font-semibold file:text-[#05568D] hover:file:bg-[#05568D]/20 disabled:opacity-60"
+            />
+
+            {imageStatus === "uploading" || imageStatus === "selected" ? (
+              <div className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2">
+                <div className="flex items-center justify-between gap-3 text-xs text-blue-700">
+                  <span className="truncate">
+                    {imageUpload?.fileName ? `Uploading ${imageUpload.fileName}...` : "Uploading image..."}
+                  </span>
+                  <span>{imageUpload?.progress ?? 0}%</span>
+                </div>
+                <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-blue-100">
+                  <div
+                    className="h-full rounded-full bg-[#05568D] transition-all duration-200"
+                    style={{ width: `${imageUpload?.progress ?? 0}%` }}
+                  />
+                </div>
+              </div>
+            ) : null}
+
+            {imageStatus === "uploaded" && imageValue ? (
+              <div className="flex items-start gap-3 rounded-lg border border-emerald-200 bg-emerald-50 p-3">
+                <img
+                  src={imageValue.secureUrl}
+                  alt={field.label}
+                  className="h-20 w-20 rounded-md border border-emerald-200 object-cover bg-white"
+                />
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-medium text-emerald-800">Image uploaded</p>
+                  <p className="text-xs text-emerald-700 truncate">
+                    {imageUpload?.fileName || imageValue.publicId}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => handleImageRemove(field.key)}
+                    className="mt-2 text-xs font-semibold text-red-600 hover:text-red-700 underline underline-offset-2"
+                  >
+                    Remove image
+                  </button>
+                </div>
+              </div>
+            ) : null}
+
+            {imageStatus === "error" && imageUpload?.error ? (
+              <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+                {imageUpload.error}
+              </div>
+            ) : null}
+          </div>
+        ) : (
+          <input
+            type={
+              ALLOWED_INPUT_TYPES.has(field.type) ? field.type : "text"
+            }
+            name={field.key}
+            required={field.required}
+            placeholder={field.placeholder}
+            value={(values[field.key] as string | number) ?? ""}
+            onChange={handleChange}
+            minLength={field.validation?.minLength}
+            maxLength={field.validation?.maxLength ?? 2000}
+            pattern={
+              field.validation?.pattern &&
+              compilePattern(field.validation.pattern)
+                ? field.validation.pattern
+                : undefined
+            }
+            min={field.validation?.min}
+            max={field.validation?.max}
+            className={baseClass}
+          />
+        )}
+
+        {field.helpText && (
+          <p className="text-xs text-gray-500 mt-1">{field.helpText}</p>
+        )}
+
+        {fieldErrors[field.key] && (
+          <p className="text-xs text-red-600 mt-1">
+            {fieldErrors[field.key]}
+          </p>
+        )}
+      </div>
+    );
+  };
+
   return (
     <form onSubmit={handleSubmit} className="space-y-6">
       {hasSavedDraft && savedAt !== null && (
@@ -545,201 +751,27 @@ const DynamicForm = ({
         />
       )}
 
-      {sortedFields.map((field) => {
-        const baseClass =
-          "w-full border border-gray-300 rounded-lg p-3 text-gray-800 focus:outline-none focus:ring-2 focus:ring-[#05568D]/40 focus:border-[#05568D] transition duration-200";
-        const imageValue = isImageAnswer(values[field.key])
-          ? (values[field.key] as ImageAnswer)
-          : null;
-        const imageUpload = imageUploads[field.key];
-        const imageStatus = imageUpload?.status ?? (imageValue ? "uploaded" : "idle");
+      {ungroupedFields.map(renderField)}
 
+      {sortedSections.map((section) => {
+        const sectionFields = sortedFields.filter(
+          (f) => f.sectionKey === section.key,
+        );
         return (
-          <div key={field.key}>
-            <label className="text-sm font-semibold text-gray-700 mb-1.5 block">
-              {field.label}{" "}
-              {field.required && <span className="text-red-600">*</span>}
-            </label>
-
-            {field.type === "textarea" ? (
-              <textarea
-                name={field.key}
-                required={field.required}
-                placeholder={field.placeholder}
-                value={(values[field.key] as string) ?? ""}
-                onChange={handleChange}
-                rows={4}
-                minLength={field.validation?.minLength}
-                maxLength={field.validation?.maxLength}
-                className={`${baseClass} resize-none`}
-              />
-            ) : field.type === "select" ? (
-              <select
-                name={field.key}
-                required={field.required}
-                value={(values[field.key] as string) ?? ""}
-                onChange={handleChange}
-                className={`${baseClass} bg-white`}
-              >
-                <option value="">
-                  {field.placeholder || "Select an option"}
-                </option>
-                {field.options.map((opt) => (
-                  <option key={opt} value={opt}>
-                    {opt}
-                  </option>
-                ))}
-              </select>
-            ) : field.type === "radio" ? (
-              <div className="flex flex-col gap-2 mt-1">
-                {field.options.map((opt) => (
-                  <label
-                    key={opt}
-                    className="flex items-center gap-2 text-sm text-gray-700"
-                  >
-                    <input
-                      type="radio"
-                      name={field.key}
-                      value={opt}
-                      checked={values[field.key] === opt}
-                      onChange={handleChange}
-                      required={field.required}
-                      className="text-[#05568D] focus:ring-[#05568D]/40"
-                    />
-                    {opt}
-                  </label>
-                ))}
-              </div>
-            ) : field.type === "date" ? (
-              <input
-                type="date"
-                name={field.key}
-                required={field.required}
-                placeholder={field.placeholder}
-                value={(values[field.key] as string) ?? ""}
-                onChange={handleChange}
-                min={field.validation?.min}
-                max={field.validation?.max}
-                className={baseClass}
-              />
-            ) : field.type === "checkbox" ? (
-              <div className="flex flex-col gap-2 mt-1">
-                {field.options.map((opt) => (
-                  <label
-                    key={opt}
-                    className="flex items-center gap-2 text-sm text-gray-700"
-                  >
-                    <input
-                      type="checkbox"
-                      checked={((values[field.key] as string[]) ?? []).includes(
-                        opt,
-                      )}
-                      onChange={() => handleCheckboxChange(field.key, opt)}
-                      className="text-[#05568D] focus:ring-[#05568D]/40 rounded"
-                    />
-                    {opt}
-                  </label>
-                ))}
-              </div>
-            ) : field.type === "committeeSelector" ? (
-              <CommitteeSelectorField
-                field={field}
-                value={(values[field.key] as CommitteeRegistration[]) ?? []}
-                onChange={(entries) =>
-                  handleCommitteeChange(field.key, entries)
-                }
-              />
-            ) : field.type === "image" ? (
-              <div className="space-y-3">
-                <input
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp"
-                  onChange={(e) => {
-                    void handleImageSelect(field, e);
-                  }}
-                  disabled={imageStatus === "uploading" || imageStatus === "selected"}
-                  className="block w-full text-sm text-gray-700 file:mr-4 file:rounded-lg file:border-0 file:bg-[#05568D]/10 file:px-4 file:py-2 file:text-sm file:font-semibold file:text-[#05568D] hover:file:bg-[#05568D]/20 disabled:opacity-60"
-                />
-
-                {imageStatus === "uploading" || imageStatus === "selected" ? (
-                  <div className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2">
-                    <div className="flex items-center justify-between gap-3 text-xs text-blue-700">
-                      <span className="truncate">
-                        {imageUpload?.fileName ? `Uploading ${imageUpload.fileName}...` : "Uploading image..."}
-                      </span>
-                      <span>{imageUpload?.progress ?? 0}%</span>
-                    </div>
-                    <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-blue-100">
-                      <div
-                        className="h-full rounded-full bg-[#05568D] transition-all duration-200"
-                        style={{ width: `${imageUpload?.progress ?? 0}%` }}
-                      />
-                    </div>
-                  </div>
-                ) : null}
-
-                {imageStatus === "uploaded" && imageValue ? (
-                  <div className="flex items-start gap-3 rounded-lg border border-emerald-200 bg-emerald-50 p-3">
-                    <img
-                      src={imageValue.secureUrl}
-                      alt={field.label}
-                      className="h-20 w-20 rounded-md border border-emerald-200 object-cover bg-white"
-                    />
-                    <div className="min-w-0 flex-1">
-                      <p className="text-sm font-medium text-emerald-800">Image uploaded</p>
-                      <p className="text-xs text-emerald-700 truncate">
-                        {imageUpload?.fileName || imageValue.publicId}
-                      </p>
-                      <button
-                        type="button"
-                        onClick={() => handleImageRemove(field.key)}
-                        className="mt-2 text-xs font-semibold text-red-600 hover:text-red-700 underline underline-offset-2"
-                      >
-                        Remove image
-                      </button>
-                    </div>
-                  </div>
-                ) : null}
-
-                {imageStatus === "error" && imageUpload?.error ? (
-                  <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
-                    {imageUpload.error}
-                  </div>
-                ) : null}
-              </div>
-            ) : (
-              <input
-                type={
-                  ALLOWED_INPUT_TYPES.has(field.type) ? field.type : "text"
-                }
-                name={field.key}
-                required={field.required}
-                placeholder={field.placeholder}
-                value={(values[field.key] as string | number) ?? ""}
-                onChange={handleChange}
-                minLength={field.validation?.minLength}
-                maxLength={field.validation?.maxLength ?? 2000}
-                pattern={
-                  field.validation?.pattern &&
-                  compilePattern(field.validation.pattern)
-                    ? field.validation.pattern
-                    : undefined
-                }
-                min={field.validation?.min}
-                max={field.validation?.max}
-                className={baseClass}
-              />
-            )}
-
-            {field.helpText && (
-              <p className="text-xs text-gray-500 mt-1">{field.helpText}</p>
-            )}
-
-            {fieldErrors[field.key] && (
-              <p className="text-xs text-red-600 mt-1">
-                {fieldErrors[field.key]}
-              </p>
-            )}
+          <div key={section.key} className="space-y-4 pt-4 border-t border-gray-200">
+            <div>
+              <h3 className="text-lg font-bold text-gray-900">
+                {section.title}
+              </h3>
+              {section.description && (
+                <p className="text-sm text-gray-500 mt-0.5">
+                  {section.description}
+                </p>
+              )}
+            </div>
+            <div className="space-y-6">
+              {sectionFields.map(renderField)}
+            </div>
           </div>
         );
       })}

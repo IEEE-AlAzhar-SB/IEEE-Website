@@ -55,6 +55,32 @@ export interface FormField {
   isSystem: boolean;
   validation?: FormFieldValidation;
   errorMessages?: FormFieldErrorMessages;
+  // Optional reference to a section. When absent the field renders in
+  // an implicit "ungrouped" block (appears before any sections).
+  sectionKey?: string | null;
+}
+
+// -----------------------------------------------------------------------
+// Section (organization-only, visual headers only)
+// -----------------------------------------------------------------------
+
+export interface FormSection {
+  key: string;
+  title: string;
+  description?: string;
+  order: number;
+}
+
+export interface CreateSectionInput {
+  title: string;
+  description?: string;
+  order?: number;
+}
+
+export interface UpdateSectionInput {
+  title?: string;
+  description?: string;
+  order?: number;
 }
 
 export type FormStatus = "draft" | "active" | "closed";
@@ -67,6 +93,7 @@ export interface PublicFormDTO {
   opensAt: string | null;
   closesAt: string | null;
   fields: FormField[];
+  sections: FormSection[];
   submittable: boolean;
   capacityReached: boolean;
 }
@@ -84,6 +111,7 @@ export interface AdminFormDTO {
   sanityEventId?: string | null;
   createdAt: string;
   updatedAt: string;
+  sections: FormSection[];
 }
 
 export interface FormSubmission {
@@ -134,6 +162,8 @@ export interface AddFieldInput {
   options?: string[];
   validation?: FormFieldValidation;
   errorMessages?: FormFieldErrorMessages;
+  // New fields are unsectioned by default; section assignment happens later.
+  sectionKey?: never; // intentionally absent — use UpdateField to assign
 }
 
 export interface UpdateFieldInput {
@@ -143,4 +173,7 @@ export interface UpdateFieldInput {
   options?: string[];
   order?: number;
   errorMessages?: FormFieldErrorMessages;
+  // Assign field to a section (or clear it to unassign).
+  // null/undefined removes section assignment; a valid sectionKey assigns it.
+  sectionKey?: string | null;
 }
