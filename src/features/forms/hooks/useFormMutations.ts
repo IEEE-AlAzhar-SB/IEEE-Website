@@ -50,8 +50,11 @@ export const useDeleteForm = () => {
 
   return useMutation({
     mutationFn: (slug: string) => deleteForm(slug),
-    onSuccess: () => {
+    onSuccess: (_data, slug) => {
       queryClient.invalidateQueries({ queryKey: queryKeys.forms.all });
+      queryClient.invalidateQueries({ queryKey: queryKeys.forms.bySlug(slug) });
+      queryClient.invalidateQueries({ queryKey: queryKeys.forms.submissions(slug) });
+      queryClient.invalidateQueries({ queryKey: queryKeys.forms.export(slug) });
       queryClient.invalidateQueries({ queryKey: queryKeys.events.all });
     },
   });
