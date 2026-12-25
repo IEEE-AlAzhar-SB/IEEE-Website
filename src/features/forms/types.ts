@@ -172,6 +172,7 @@ export interface UpdateFieldInput {
   helpText?: string;
   options?: string[];
   order?: number;
+  validation?: FormFieldValidation;
   errorMessages?: FormFieldErrorMessages;
   // Assign field to a section (or clear it to unassign).
   // null/undefined removes section assignment; a valid sectionKey assigns it.
