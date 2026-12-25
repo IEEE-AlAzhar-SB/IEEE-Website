@@ -156,29 +156,32 @@ export default function FieldBuilderModal({
     const errorMessagesOut =
       Object.keys(errorMessages).length > 0 ? errorMessages : undefined;
 
+    const validation: Record<string, unknown> = {};
+    if (isTextType) {
+      if (minLength) validation.minLength = Number(minLength);
+      if (maxLength) validation.maxLength = Number(maxLength);
+      if (pattern) validation.pattern = pattern;
+    }
+    if (type === "number") {
+      if (min) validation.min = Number(min);
+      if (max) validation.max = Number(max);
+    }
+
     if (isEditing) {
       onUpdate?.({
         label: label.trim(),
         placeholder,
         helpText,
         options,
-        errorMessages: errorMessagesOut,
+        // Send complete maps (even empty) so the backend replaces, not merges,
+        // allowing admins to clear existing validation rules and error messages.
+        validation,
+        errorMessages: errorMessagesOut ?? {},
         ...(sections.length > 0 || field?.sectionKey
           ? { sectionKey: sectionKey || null }
           : {}),
       });
     } else {
-      const validation: Record<string, unknown> = {};
-      if (isTextType) {
-        if (minLength) validation.minLength = Number(minLength);
-        if (maxLength) validation.maxLength = Number(maxLength);
-        if (pattern) validation.pattern = pattern;
-      }
-      if (type === "number") {
-        if (min) validation.min = Number(min);
-        if (max) validation.max = Number(max);
-      }
-
       onAdd?.({
         type,
         label: label.trim(),
