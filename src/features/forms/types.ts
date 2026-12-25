@@ -1,3 +1,9 @@
+// A labeled group of options for select-type fields (optgroup-style).
+export interface FieldOptionGroup {
+  title: string;
+  options: string[];
+}
+
 export interface FormFieldValidation {
   minLength?: number;
   maxLength?: number;
@@ -51,6 +57,9 @@ export interface FormField {
   placeholder?: string;
   helpText?: string;
   options: string[];
+  // Optional labeled groups of options. Only supported for select fields.
+  // Each group's options must be a subset of `options`.
+  optionGroups?: FieldOptionGroup[];
   order: number;
   isSystem: boolean;
   validation?: FormFieldValidation;
@@ -160,6 +169,7 @@ export interface AddFieldInput {
   placeholder?: string;
   helpText?: string;
   options?: string[];
+  optionGroups?: FieldOptionGroup[];
   validation?: FormFieldValidation;
   errorMessages?: FormFieldErrorMessages;
   // New fields are unsectioned by default; section assignment happens later.
@@ -171,6 +181,7 @@ export interface UpdateFieldInput {
   placeholder?: string;
   helpText?: string;
   options?: string[];
+  optionGroups?: FieldOptionGroup[];
   order?: number;
   validation?: FormFieldValidation;
   errorMessages?: FormFieldErrorMessages;

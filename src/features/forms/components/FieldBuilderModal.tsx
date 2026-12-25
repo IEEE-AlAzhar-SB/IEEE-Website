@@ -1,6 +1,12 @@
 import { useState, useEffect } from "react";
 import { FiX, FiPlus, FiTrash2 } from "react-icons/fi";
-import type { FormField, FormSection, AddFieldInput, UpdateFieldInput } from "../types";
+import type {
+  FormField,
+  FormSection,
+  AddFieldInput,
+  UpdateFieldInput,
+  FieldOptionGroup,
+} from "../types";
 
 type FieldType = FormField["type"];
 
@@ -48,6 +54,8 @@ export default function FieldBuilderModal({
   const [helpText, setHelpText] = useState("");
   const [sectionKey, setSectionKey] = useState<string>("");
   const [options, setOptions] = useState<string[]>([]);
+  const [optionGroups, setOptionGroups] = useState<FieldOptionGroup[]>([]);
+  const [newGroupTitle, setNewGroupTitle] = useState("");
   const [newOption, setNewOption] = useState("");
   const [minLength, setMinLength] = useState("");
   const [maxLength, setMaxLength] = useState("");
@@ -71,6 +79,7 @@ export default function FieldBuilderModal({
         setHelpText(field.helpText ?? "");
         setSectionKey(field.sectionKey ?? "");
         setOptions(field.options ? [...field.options] : []);
+        setOptionGroups(field.optionGroups ? [...field.optionGroups] : []);
         setMinLength(field.validation?.minLength?.toString() ?? "");
         setMaxLength(field.validation?.maxLength?.toString() ?? "");
         setPattern(field.validation?.pattern ?? "");
@@ -90,6 +99,8 @@ export default function FieldBuilderModal({
         setHelpText("");
         setSectionKey("");
         setOptions([]);
+        setOptionGroups([]);
+        setNewGroupTitle("");
         setNewOption("");
         setMinLength("");
         setMaxLength("");
@@ -135,7 +146,56 @@ export default function FieldBuilderModal({
   };
 
   const handleRemoveOption = (index: number) => {
+    const removed = options[index];
     setOptions((prev) => prev.filter((_, i) => i !== index));
+    // Also remove the option from any group it belonged to.
+    if (removed !== undefined) {
+      setOptionGroups((prev) =>
+        prev.map((g) => ({
+          ...g,
+          options: g.options.filter((o) => o !== removed),
+        })),
+      );
+    }
+  };
+
+  // Returns the title of the group that contains the given option,
+  // or "" when the option is ungrouped.
+  const getOptionGroupTitle = (opt: string): string => {
+    const group = optionGroups.find((g) => g.options.includes(opt));
+    return group ? group.title : "";
+  };
+
+  // Assign an option to a group (or ungroup it when title is "").
+  // The option always stays in the flat `options` list.
+  const handleAssignOptionToGroup = (opt: string, title: string) => {
+    setOptionGroups((prev) => {
+      // Remove the option from all groups first.
+      let groups = prev.map((g) => ({
+        ...g,
+        options: g.options.filter((o) => o !== opt),
+      }));
+      if (title) {
+        const existing = groups.find((g) => g.title === title);
+        if (existing) {
+          if (!existing.options.includes(opt)) {
+            existing.options = [...existing.options, opt];
+          }
+        } else {
+          groups = [...groups, { title, options: [opt] }];
+        }
+      }
+      return groups;
+    });
+  };
+
+  // Create a new (empty) group with the given title.
+  const handleAddGroup = () => {
+    const trimmed = newGroupTitle.trim();
+    if (trimmed && !optionGroups.some((g) => g.title === trimmed)) {
+      setOptionGroups((prev) => [...prev, { title: trimmed, options: [] }]);
+      setNewGroupTitle("");
+    }
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -177,6 +237,7 @@ export default function FieldBuilderModal({
         // allowing admins to clear existing validation rules and error messages.
         validation,
         errorMessages: errorMessagesOut ?? {},
+        ...(type === "select" ? { optionGroups } : {}),
         ...(sections.length > 0 || field?.sectionKey
           ? { sectionKey: sectionKey || null }
           : {}),
@@ -189,6 +250,7 @@ export default function FieldBuilderModal({
         placeholder,
         helpText,
         options: hasOptions ? options : [],
+        ...(type === "select" ? { optionGroups } : {}),
         validation: Object.keys(validation).length > 0 ? validation : undefined,
         errorMessages: errorMessagesOut,
       });
@@ -355,6 +417,22 @@ export default function FieldBuilderModal({
                       <span className="text-sm text-white flex-1 truncate">
                         {opt}
                       </span>
+                      {type === "select" && (
+                        <select
+                          value={getOptionGroupTitle(opt)}
+                          onChange={(e) =>
+                            handleAssignOptionToGroup(opt, e.target.value)
+                          }
+                          className="px-2 py-1 bg-[#0F172A] border border-slate-600 rounded-lg text-xs text-slate-300 focus:outline-none focus:border-blue-500"
+                        >
+                          <option value="">Ungrouped</option>
+                          {optionGroups.map((g) => (
+                            <option key={g.title} value={g.title}>
+                              {g.title}
+                            </option>
+                          ))}
+                        </select>
+                      )}
                       <button
                         type="button"
                         onClick={() => handleRemoveOption(index)}
@@ -388,6 +466,73 @@ export default function FieldBuilderModal({
                 >
                   <FiPlus size={14} />
                   Add
+                </button>
+              </div>
+            </div>
+          )}
+
+          {type === "select" && (
+            <div>
+              <label className="text-xs font-semibold text-slate-300 uppercase block mb-1">
+                Option Groups
+              </label>
+              {optionGroups.length === 0 && (
+                <p className="text-xs text-slate-400 mb-2">
+                  No groups yet. Assign options to a group using the group
+                  dropdown next to each option.
+                </p>
+              )}
+              {optionGroups.map((g) => (
+                <div
+                  key={g.title}
+                  className="mb-2 bg-[#0F172A] border border-slate-600 rounded-xl px-3 py-2"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm text-white">{g.title}</span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setOptionGroups((prev) =>
+                          prev.filter((x) => x.title !== g.title),
+                        )
+                      }
+                      className="p-1 text-slate-400 hover:text-red-400 transition"
+                    >
+                      <FiTrash2 size={14} />
+                    </button>
+                  </div>
+                  <div className="flex flex-wrap gap-1 mt-1">
+                    {g.options.length === 0 && (
+                      <span className="text-xs text-slate-500">
+                        No options assigned
+                      </span>
+                    )}
+                    {g.options.map((opt) => (
+                      <span
+                        key={opt}
+                        className="text-xs bg-[#1E293B] border border-slate-600 rounded px-2 py-1 text-slate-300"
+                      >
+                        {opt}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              ))}
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={newGroupTitle}
+                  onChange={(e) => setNewGroupTitle(e.target.value)}
+                  placeholder="New group title"
+                  className="flex-1 px-4 py-2.5 bg-[#0F172A] border border-slate-600 rounded-xl text-white text-sm focus:outline-none focus:border-blue-500"
+                />
+                <button
+                  type="button"
+                  onClick={handleAddGroup}
+                  disabled={!newGroupTitle.trim()}
+                  className="px-4 py-2.5 bg-slate-700 text-slate-300 rounded-xl text-sm hover:bg-slate-600 transition disabled:opacity-50"
+                >
+                  Add Group
                 </button>
               </div>
             </div>

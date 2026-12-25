@@ -581,11 +581,24 @@ const DynamicForm = ({
             <option value="">
               {field.placeholder || "Select an option"}
             </option>
-            {field.options.map((opt) => (
-              <option key={opt} value={opt}>
-                {opt}
-              </option>
+            {field.optionGroups?.map((g) => (
+              <optgroup key={g.title} label={g.title}>
+                {g.options.map((opt) => (
+                  <option key={opt} value={opt}>
+                    {opt}
+                  </option>
+                ))}
+              </optgroup>
             ))}
+            {field.options
+              .filter(
+                (opt) => !field.optionGroups?.some((g) => g.options.includes(opt)),
+              )
+              .map((opt) => (
+                <option key={opt} value={opt}>
+                  {opt}
+                </option>
+              ))}
           </select>
         ) : field.type === "radio" ? (
           <div className="flex flex-col gap-2 mt-1">
