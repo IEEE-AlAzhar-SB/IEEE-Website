@@ -32,10 +32,15 @@ export async function throwIfNotOk(res: Response): Promise<void> {
  */
 export function toFriendlyErrorMessage(err: unknown): string {
   const status = (err as ApiError)?.status;
+  const message = err instanceof Error ? err.message : undefined;
   if (status === 401) return "Session expired. Please sign in again.";
   if (status === 403) return "You don't have permission for this action.";
   if (status === 404) return "Not found.";
-  if (status === 409) return "This record already exists.";
+  if (status === 409) {
+    // Prefer the backend's conflict reason (e.g. form has submissions) when available.
+    if (message && !/^Request failed \(/.test(message)) return message;
+    return "This action conflicts with the current state.";
+  }
   if (status === 413) return "Upload too large.";
   if (status === 429) return "Too many attempts. Please try again later.";
   if (status !== undefined && status >= 500) {

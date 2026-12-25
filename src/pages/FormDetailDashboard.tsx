@@ -295,6 +295,7 @@ function FormDetailDashboard() {
         sectionKey,
         input: {
           title,
+          // Empty string clears description on the backend.
           description,
         },
       },
@@ -426,132 +427,7 @@ function FormDetailDashboard() {
   };
 
   if (isLoading) {
-    const renderFieldRow = (
-    field: FormField,
-    idx: number,
-    groupFields: FormField[],
-  ) => {
-    const isDeleting = deletingFieldKey === field.key;
     return (
-      <div
-        key={field.key}
-        className="flex flex-col sm:flex-row sm:items-center gap-3 bg-[#0F172A] border border-slate-800 rounded-xl px-4 py-3"
-      >
-        <div className="flex items-center gap-3 flex-1 min-w-0">
-          <div className="flex flex-col gap-0.5 shrink-0">
-            <button
-              onClick={() => handleReorderInGroup(groupFields, field.key, "up")}
-              disabled={idx === 0 || reorderFieldsMutation.isPending}
-              className="p-0.5 text-slate-500 hover:text-white transition disabled:opacity-30 disabled:cursor-not-allowed"
-              title="Move up"
-            >
-              <FiArrowUp size={14} />
-            </button>
-            <button
-              onClick={() =>
-                handleReorderInGroup(groupFields, field.key, "down")
-              }
-              disabled={
-                idx === groupFields.length - 1 ||
-                reorderFieldsMutation.isPending
-              }
-              className="p-0.5 text-slate-500 hover:text-white transition disabled:opacity-30 disabled:cursor-not-allowed"
-              title="Move down"
-            >
-              <FiArrowDown size={14} />
-            </button>
-          </div>
-
-          <div className="flex-1 min-w-0">
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-sm text-white font-medium truncate">
-                {field.label}
-              </span>
-              <span className="px-1.5 py-0.5 bg-slate-700/50 text-slate-400 text-[10px] font-semibold rounded uppercase">
-                {field.type}
-              </span>
-              {field.isSystem && (
-                <span className="px-1.5 py-0.5 bg-blue-500/10 text-blue-400 text-[10px] font-semibold rounded">
-                  System
-                </span>
-              )}
-              {field.required && !field.isSystem && (
-                <span className="px-1.5 py-0.5 bg-red-500/10 text-red-400 text-[10px] font-semibold rounded">
-                  Required
-                </span>
-              )}
-            </div>
-            <p className="text-xs text-slate-500 mt-0.5 truncate">
-              Key: {field.key}
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2 shrink-0 justify-end">
-          {sections.length > 0 && (
-            <select
-              value={field.sectionKey ?? ""}
-              onChange={(e) => handleAssignSection(field.key, e.target.value)}
-              disabled={updateFieldMutation.isPending}
-              aria-label={`Section for ${field.label}`}
-              className="px-2.5 py-1.5 bg-[#1E293B] border border-slate-700 rounded-lg text-xs text-slate-200 focus:outline-none focus:border-blue-500 disabled:opacity-50"
-            >
-              <option value="">Ungrouped</option>
-              {sections.map((s) => (
-                <option key={s.key} value={s.key}>
-                  {s.title}
-                </option>
-              ))}
-            </select>
-          )}
-
-          {!field.isSystem && (
-            <button
-              onClick={() => {
-                setEditingField(field);
-                setFieldError(null);
-                setIsFieldModalOpen(true);
-              }}
-              className="p-2 text-slate-400 hover:text-white hover:bg-slate-700 rounded-lg transition"
-              title="Edit field"
-            >
-              <FiEdit3 size={14} />
-            </button>
-          )}
-
-          {!field.isSystem &&
-            !hasSubmissions &&
-            (isDeleting ? (
-              <div className="flex items-center gap-1">
-                <button
-                  onClick={() => handleDeleteField(field.key)}
-                  disabled={deleteFieldMutation.isPending}
-                  className="px-2 py-1 bg-red-600 hover:bg-red-500 text-white text-[11px] font-semibold rounded-lg transition disabled:opacity-50"
-                >
-                  {deleteFieldMutation.isPending ? "..." : "Yes"}
-                </button>
-                <button
-                  onClick={() => setDeletingFieldKey(null)}
-                  className="px-2 py-1 bg-slate-700 hover:bg-slate-600 text-slate-300 text-[11px] font-semibold rounded-lg transition"
-                >
-                  No
-                </button>
-              </div>
-            ) : (
-              <button
-                onClick={() => setDeletingFieldKey(field.key)}
-                className="p-2 text-slate-400 hover:text-red-400 hover:bg-slate-700 rounded-lg transition"
-                title="Delete field"
-              >
-                <FiTrash2 size={14} />
-              </button>
-            ))}
-        </div>
-      </div>
-    );
-  };
-
-  return (
       <main className="p-4 md:p-10 max-w-7xl mx-auto w-full space-y-8 animate-in fade-in duration-200">
         <div className="space-y-4">
           <div className="h-8 bg-slate-700/50 rounded w-64 animate-pulse" />
@@ -579,132 +455,7 @@ function FormDetailDashboard() {
   }
 
   if (isError || !form) {
-    const renderFieldRow = (
-    field: FormField,
-    idx: number,
-    groupFields: FormField[],
-  ) => {
-    const isDeleting = deletingFieldKey === field.key;
     return (
-      <div
-        key={field.key}
-        className="flex flex-col sm:flex-row sm:items-center gap-3 bg-[#0F172A] border border-slate-800 rounded-xl px-4 py-3"
-      >
-        <div className="flex items-center gap-3 flex-1 min-w-0">
-          <div className="flex flex-col gap-0.5 shrink-0">
-            <button
-              onClick={() => handleReorderInGroup(groupFields, field.key, "up")}
-              disabled={idx === 0 || reorderFieldsMutation.isPending}
-              className="p-0.5 text-slate-500 hover:text-white transition disabled:opacity-30 disabled:cursor-not-allowed"
-              title="Move up"
-            >
-              <FiArrowUp size={14} />
-            </button>
-            <button
-              onClick={() =>
-                handleReorderInGroup(groupFields, field.key, "down")
-              }
-              disabled={
-                idx === groupFields.length - 1 ||
-                reorderFieldsMutation.isPending
-              }
-              className="p-0.5 text-slate-500 hover:text-white transition disabled:opacity-30 disabled:cursor-not-allowed"
-              title="Move down"
-            >
-              <FiArrowDown size={14} />
-            </button>
-          </div>
-
-          <div className="flex-1 min-w-0">
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-sm text-white font-medium truncate">
-                {field.label}
-              </span>
-              <span className="px-1.5 py-0.5 bg-slate-700/50 text-slate-400 text-[10px] font-semibold rounded uppercase">
-                {field.type}
-              </span>
-              {field.isSystem && (
-                <span className="px-1.5 py-0.5 bg-blue-500/10 text-blue-400 text-[10px] font-semibold rounded">
-                  System
-                </span>
-              )}
-              {field.required && !field.isSystem && (
-                <span className="px-1.5 py-0.5 bg-red-500/10 text-red-400 text-[10px] font-semibold rounded">
-                  Required
-                </span>
-              )}
-            </div>
-            <p className="text-xs text-slate-500 mt-0.5 truncate">
-              Key: {field.key}
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2 shrink-0 justify-end">
-          {sections.length > 0 && (
-            <select
-              value={field.sectionKey ?? ""}
-              onChange={(e) => handleAssignSection(field.key, e.target.value)}
-              disabled={updateFieldMutation.isPending}
-              aria-label={`Section for ${field.label}`}
-              className="px-2.5 py-1.5 bg-[#1E293B] border border-slate-700 rounded-lg text-xs text-slate-200 focus:outline-none focus:border-blue-500 disabled:opacity-50"
-            >
-              <option value="">Ungrouped</option>
-              {sections.map((s) => (
-                <option key={s.key} value={s.key}>
-                  {s.title}
-                </option>
-              ))}
-            </select>
-          )}
-
-          {!field.isSystem && (
-            <button
-              onClick={() => {
-                setEditingField(field);
-                setFieldError(null);
-                setIsFieldModalOpen(true);
-              }}
-              className="p-2 text-slate-400 hover:text-white hover:bg-slate-700 rounded-lg transition"
-              title="Edit field"
-            >
-              <FiEdit3 size={14} />
-            </button>
-          )}
-
-          {!field.isSystem &&
-            !hasSubmissions &&
-            (isDeleting ? (
-              <div className="flex items-center gap-1">
-                <button
-                  onClick={() => handleDeleteField(field.key)}
-                  disabled={deleteFieldMutation.isPending}
-                  className="px-2 py-1 bg-red-600 hover:bg-red-500 text-white text-[11px] font-semibold rounded-lg transition disabled:opacity-50"
-                >
-                  {deleteFieldMutation.isPending ? "..." : "Yes"}
-                </button>
-                <button
-                  onClick={() => setDeletingFieldKey(null)}
-                  className="px-2 py-1 bg-slate-700 hover:bg-slate-600 text-slate-300 text-[11px] font-semibold rounded-lg transition"
-                >
-                  No
-                </button>
-              </div>
-            ) : (
-              <button
-                onClick={() => setDeletingFieldKey(field.key)}
-                className="p-2 text-slate-400 hover:text-red-400 hover:bg-slate-700 rounded-lg transition"
-                title="Delete field"
-              >
-                <FiTrash2 size={14} />
-              </button>
-            ))}
-        </div>
-      </div>
-    );
-  };
-
-  return (
       <main className="p-4 md:p-10 max-w-7xl mx-auto w-full space-y-8 animate-in fade-in duration-200">
         <button
           onClick={() => navigate("/dashboard/forms")}
@@ -723,6 +474,7 @@ function FormDetailDashboard() {
   }
 
   const hasSubmissions = form.currentSubmissionCount > 0;
+
 
   const renderFieldRow = (
     field: FormField,

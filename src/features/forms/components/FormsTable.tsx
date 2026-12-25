@@ -138,7 +138,13 @@ const FormsTable = ({
                   </Link>
                   <button
                     onClick={() => onDelete(form.slug)}
-                    className="p-2 text-slate-400 hover:text-red-400 hover:bg-red-500/10 rounded-lg transition"
+                    disabled={form.currentSubmissionCount > 0}
+                    title={
+                      form.currentSubmissionCount > 0
+                        ? "Close the form instead to preserve submissions"
+                        : "Delete form"
+                    }
+                    className="p-2 text-slate-400 hover:text-red-400 hover:bg-red-500/10 rounded-lg transition disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:text-slate-400 disabled:hover:bg-transparent"
                   >
                     <FiTrash2 size={16} />
                   </button>
