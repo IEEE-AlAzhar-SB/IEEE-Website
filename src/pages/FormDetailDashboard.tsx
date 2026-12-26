@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { GoPlus } from "react-icons/go";
 import { LuArrowLeft } from "react-icons/lu";
@@ -22,6 +22,7 @@ import {
   useFormDetailQuery,
   useUpdateForm,
   useUpdateFormStatus,
+  useUpdateFormUniqueness,
   useAddField,
   useUpdateField,
   useDeleteField,
@@ -70,6 +71,7 @@ function FormDetailDashboard() {
 
   const updateFormMutation = useUpdateForm(slug ?? "");
   const updateStatusMutation = useUpdateFormStatus(slug ?? "");
+  const updateUniquenessMutation = useUpdateFormUniqueness(slug ?? "");
   const addFieldMutation = useAddField(slug ?? "");
   const updateFieldMutation = useUpdateField(slug ?? "");
   const deleteFieldMutation = useDeleteField(slug ?? "");
@@ -108,6 +110,17 @@ function FormDetailDashboard() {
     message: string;
     type: "success" | "error";
   } | null>(null);
+
+  const [identityFieldsSelection, setIdentityFieldsSelection] = useState<string[]>(["_email"]);
+  const [uniquenessError, setUniquenessError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (form?.uniqueness?.identityFields?.length) {
+      setIdentityFieldsSelection(form.uniqueness.identityFields);
+    } else {
+      setIdentityFieldsSelection(["_email"]);
+    }
+  }, [form?.uniqueness?.identityFields, form?.slug]);
 
   const sortedFields = useMemo(() => {
     if (!form) return [];
@@ -983,6 +996,87 @@ function FormDetailDashboard() {
             })}
           </div>
         )}
+      </div>
+
+      {/* Submission Uniqueness */}
+      <div className="bg-[#1E293B] p-6 rounded-2xl border border-slate-700/50 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+          <div>
+            <h2 className="text-lg font-bold text-white">Submission Uniqueness</h2>
+            <p className="text-xs text-slate-400 mt-1">
+              Choose which fields identify a unique submission. <span className="text-slate-300">Email</span> is always included.
+              {hasSubmissions
+                ? " This setting is locked because the form already has submissions."
+                : " You can change this only before the first submission."}
+            </p>
+          </div>
+          <button
+            onClick={async () => {
+              if (!form) return;
+              setUniquenessError(null);
+              try {
+                const normalized = Array.from(
+                  new Set(["_email", ...identityFieldsSelection.filter((k) => k && k !== "_email")]),
+                );
+                await updateUniquenessMutation.mutateAsync(normalized);
+                setToast({ message: "Uniqueness settings saved.", type: "success" });
+              } catch (err) {
+                setUniquenessError(toFriendlyErrorMessage(err) || "Failed to update uniqueness settings.");
+              }
+            }}
+            disabled={hasSubmissions || updateUniquenessMutation.isPending}
+            className="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white text-sm font-semibold rounded-xl shadow-lg shadow-blue-500/10 transition disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            {updateUniquenessMutation.isPending ? "Saving..." : "Save Uniqueness"}
+          </button>
+        </div>
+
+        {uniquenessError && (
+          <div className="bg-red-500/10 border border-red-500/20 text-red-300 text-xs rounded-xl p-3">
+            {uniquenessError}
+          </div>
+        )}
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+          {sortedFields.map((field) => {
+            const isEmail = field.key === "_email";
+            const checked = isEmail || identityFieldsSelection.includes(field.key);
+            return (
+              <label
+                key={field.key}
+                className={`flex items-center gap-3 px-3 py-2 rounded-xl border text-sm ${
+                  checked
+                    ? "bg-blue-500/10 border-blue-500/30 text-slate-100"
+                    : "bg-[#0F172A] border-slate-700 text-slate-300"
+                } ${hasSubmissions || isEmail ? "opacity-80" : "cursor-pointer hover:border-slate-500"}`}
+              >
+                <input
+                  type="checkbox"
+                  checked={checked}
+                  disabled={hasSubmissions || isEmail}
+                  onChange={(e) => {
+                    if (isEmail) return;
+                    setIdentityFieldsSelection((prev) => {
+                      const base = new Set(prev.filter((k) => k !== "_email"));
+                      if (e.target.checked) base.add(field.key);
+                      else base.delete(field.key);
+                      return ["_email", ...Array.from(base)];
+                    });
+                  }}
+                  className="h-4 w-4 rounded border-slate-500 bg-slate-800 text-blue-500 focus:ring-blue-500"
+                />
+                <span className="truncate">
+                  {field.label}
+                  {isEmail && <span className="ml-2 text-[10px] text-slate-400">(required)</span>}
+                </span>
+              </label>
+            );
+          })}
+        </div>
+
+        <p className="text-[11px] text-slate-500">
+          Current key: <span className="text-slate-300">{(form.uniqueness?.identityFields?.length ? form.uniqueness.identityFields : ["_email"]).join(" + ")}</span>
+        </p>
       </div>
 
       {/* Submissions Section */}
