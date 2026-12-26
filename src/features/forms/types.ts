@@ -121,6 +121,9 @@ export interface AdminFormDTO {
   createdAt: string;
   updatedAt: string;
   sections: FormSection[];
+  uniqueness?: {
+    identityFields: string[];
+  };
 }
 
 export interface FormSubmission {

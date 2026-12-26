@@ -118,6 +118,21 @@ export const updateFormStatus = async (
   return json.data as AdminFormDTO;
 };
 
+export const updateFormUniqueness = async (
+  slug: string,
+  identityFields: string[],
+): Promise<AdminFormDTO> => {
+  const res = await fetch(`/api/v1/admin/forms/${encodeURIComponent(slug)}/uniqueness`, {
+    method: "PATCH",
+    credentials: "include",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ identityFields }),
+  });
+  await throwIfNotOk(res);
+  const json = await res.json();
+  return json.data as AdminFormDTO;
+};
+
 export const deleteForm = async (slug: string): Promise<void> => {
   const res = await fetch(`/api/v1/admin/forms/${encodeURIComponent(slug)}`, {
     method: "DELETE",
