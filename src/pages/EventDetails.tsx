@@ -69,7 +69,7 @@ const EventDetails = () => {
     return (
       <div className="container mx-auto px-4 sm:px-6 py-10">
         <div className="animate-pulse space-y-4">
-          <div className="h-[300px] bg-gray-200 rounded-2xl" />
+          <div className="w-full aspect-[4/1] max-h-[384px] min-h-[160px] bg-gray-200 rounded-2xl" />
           <div className="h-8 bg-gray-200 rounded w-64" />
           <div className="h-4 bg-gray-200 rounded w-full" />
           <div className="h-4 bg-gray-200 rounded w-2/3" />
@@ -106,8 +106,9 @@ const EventDetails = () => {
   return (
     <div>
       {/* LCP hero as a real <img> (eager + high priority) instead of a CSS
-          background so the browser can preload/prioritize it. */}
-      <section className="relative h-[500px] w-full overflow-hidden bg-[#05568D]">
+          background so the browser can preload/prioritize it.
+          Sized to a 4:1 banner (1536x384) to match the Google Forms header. */}
+      <section className="relative w-full aspect-[4/1] max-h-[384px] min-h-[160px] overflow-hidden bg-[#05568D]">
         {coverSrc ? (
           <img
             src={coverSrc}
@@ -117,7 +118,16 @@ const EventDetails = () => {
             decoding="async"
             className="absolute inset-0 h-full w-full object-cover object-center"
           />
-        ) : null}
+        ) : (
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 flex items-center justify-center bg-gradient-to-r from-[#05568D] to-[#0a7abf]"
+          >
+            <span className="text-white/20 text-sm sm:text-base font-semibold tracking-wide select-none">
+              1536 × 384 event cover
+            </span>
+          </div>
+        )}
       </section>
 
       <div className="container mx-auto px-4 sm:px-6">
@@ -285,7 +295,7 @@ function ExternalRegisterSection({ link }: { link: string }) {
         href={link}
         target="_blank"
         rel="noopener noreferrer"
-        className="flex justify-center items-center gap-3 bg-[#05568D] hover:bg-[#033e66] text-white font-bold py-2.5 px-4 rounded-full transition-all duration-300 shadow-md active:scale-95 w-full sm:w-auto"
+        className="inline-flex justify-center items-center gap-3 bg-[#05568D] hover:bg-[#033e66] text-white font-bold py-2.5 px-4 rounded-full transition-all duration-300 shadow-md active:scale-95 w-full sm:w-auto"
       >
         <span>Register</span>
         <span className="w-5 h-5 md:w-6 md:h-6 flex items-center justify-center rounded-full bg-white">
@@ -319,7 +329,7 @@ function EventFormSection({ formSlug }: { formSlug: string }) {
 
   return (
     <div className="my-10 w-full">
-      <h2 className="flex flex-col sm:flex-row items-center justify-center text-center text-lg sm:text-2xl font-bold gap-2 mb-8">
+      <h2 className="flex flex-col sm:flex-row items-start sm:items-center justify-start text-left text-lg sm:text-2xl font-bold gap-2 mb-8">
         <span className="bg-red-600 text-white px-2 py-1 rounded-tr-2xl rounded-br-2xl">
           Registration
         </span>
