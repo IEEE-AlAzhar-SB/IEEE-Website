@@ -69,7 +69,7 @@ const EventDetails = () => {
     return (
       <div className="container mx-auto px-4 sm:px-6 py-10">
         <div className="animate-pulse space-y-4">
-          <div className="w-full aspect-[4/1] max-h-[384px] min-h-[160px] bg-gray-200 rounded-2xl" />
+          <div className="w-full aspect-[4/1] max-h-[384px] bg-gray-200 rounded-2xl" />
           <div className="h-8 bg-gray-200 rounded w-64" />
           <div className="h-4 bg-gray-200 rounded w-full" />
           <div className="h-4 bg-gray-200 rounded w-2/3" />
@@ -108,7 +108,7 @@ const EventDetails = () => {
       {/* LCP hero as a real <img> (eager + high priority) instead of a CSS
           background so the browser can preload/prioritize it.
           Sized to a 4:1 banner (1536x384) to match the Google Forms header. */}
-      <section className="relative w-full aspect-[4/1] max-h-[384px] min-h-[160px] overflow-hidden bg-[#05568D]">
+      <section className="relative mx-auto w-full max-w-[1536px] aspect-[4/1] max-h-[384px] overflow-hidden bg-[#05568D]">
         {coverSrc ? (
           <img
             src={coverSrc}
